@@ -44,8 +44,32 @@ def build_cli() -> Path:
     return target
 
 
+def check_translations() -> None:
+    """Warn when the translations do not match the source; a new text may ship untranslated."""
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "i18n.py"), "check"], cwd=ROOT)
+    if result.returncode:
+        print("warning: translations are not up to date; the build continues", file=sys.stderr)
+
+
 def run_tests() -> None:
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=ROOT, check=True)
+
+
+def pyinstaller_data() -> list[str]:
+    """The data both exes carry: the icons and every .po catalog."""
+    data = [arg for icon in ICONS for arg in ("--add-data", f"{icon}{os.pathsep}slsbpatcher")]
+    # The .pot is the translator's template, not a runtime file: ship only the .po catalogs.
+    for po in sorted((ROOT / "slsbpatcher" / "language").glob("*/*.po")):
+        data += ["--add-data", f"{po}{os.pathsep}language/{po.parent.name}"]
+    return data
+
+
+def exe_builds() -> list[tuple[str, str, str, list[str]]]:
+    """The two PyInstaller invocations: name, mode, entry script, and extra arguments."""
+    data = pyinstaller_data()
+    # Both exes get the catalogs: the CLI speaks the same language as the window.
+    return [("slsbPatcher", "--windowed", "entry_gui.py", data),
+            ("slsbPatcher-cli", "--console", "entry.py", ["--exclude-module", "tkinter", *data])]
 
 
 def build_exes() -> list[Path]:
@@ -55,9 +79,7 @@ def build_exes() -> list[Path]:
         sys.exit("no .venv: py -m venv .venv && .venv\\Scripts\\python -m pip install pyinstaller numpy lz4")
     work = ROOT / "build"
     built = []
-    data = [arg for icon in ICONS for arg in ("--add-data", f"{icon}{os.pathsep}slsbpatcher")]
-    for name, mode, entry, extra in (("slsbPatcher", "--windowed", "entry_gui.py", data),
-                                     ("slsbPatcher-cli", "--console", "entry.py", ["--exclude-module", "tkinter"])):
+    for name, mode, entry, extra in exe_builds():
         subprocess.run([str(python), "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", mode, *extra,
                         "--name", name, "--icon", str(ICONS[0]), "--paths", str(ROOT),
                         "--distpath", str(work / "dist"), "--workpath", str(work / "work"), "--specpath", str(work),
@@ -88,6 +110,10 @@ def package(exes: list[Path], cli: Path) -> Path:
                     zf.write(path, f"licenses/{name}/{path.relative_to(folder).as_posix()}")
         zf.writestr("licenses/SexLab-Scene-Builder-COMMIT.txt",
                     f"scene_builder_cli.exe was built from {url} at {commit}\n")
+        # A .po beside the exe overrides the built-in translation line by line (language/ at
+        # the top of the zip is read by slsbpatcher/i18n.py, after the copy inside the exe).
+        for po in sorted((ROOT / "slsbpatcher" / "language").glob("*/*.po")):
+            zf.write(po, "language/" + po.relative_to(ROOT / "slsbpatcher" / "language").as_posix())
     return archive
 
 
@@ -96,6 +122,7 @@ def main() -> None:
     parser.add_argument("--no-exe", action="store_true", help="skip slsbPatcher.exe and the zip")
     args = parser.parse_args()
     cli = build_cli()
+    check_translations()
     run_tests()
     if args.no_exe:
         print(f"built {cli}")

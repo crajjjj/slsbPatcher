@@ -13,7 +13,10 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from . import gamedata
+from . import gamedata, i18n
+
+_ = i18n._
+_fmt = i18n._fmt
 
 OUTPUT_MOD = "slsbPatcher Output"
 SETTINGS = "slsbPatcher.settings.json"
@@ -83,11 +86,14 @@ def describe() -> str:
     instance = mo2()
     if not instance:
         return ""
-    head = f"Installed in the MO2 instance {instance.folder}: it reads the selected profile ({instance.selected_profile()})"
+    vfs = _(" (started from MO2)") if gamedata.under_mo2_vfs() else ""
+    head = _fmt("Installed in the MO2 instance %(folder)s%(vfs)s: it reads the selected profile (%(profile)s)",
+                folder=instance.folder, vfs=vfs, profile=instance.selected_profile())
     started = mo2_output()
     if started:
-        where = "overwrite" if started == instance.overwrite else f"the mod \"{started.name}\""
-        return (f"{head} and writes into {where}, where MO2 sends this executable's files (MO2: Executables, "
-                f"\"Create files in mod instead of overwrite\"). After a run, close slsbPatcher.")
-    return (f"{head} and writes the mod \"{OUTPUT_MOD}\". After a run, close slsbPatcher; MO2 then lists that mod. "
-            f"Enable it and keep it at the bottom.")
+        where = _("overwrite") if started == instance.overwrite else _fmt("the mod \"%(name)s\"", name=started.name)
+        return _fmt("%(head)s and writes into %(where)s, where MO2 sends this executable's files (MO2: Executables, "
+                    "\"Create files in mod instead of overwrite\"). After a run, close slsbPatcher.",
+                    head=head, where=where)
+    return _fmt("%(head)s and writes the mod \"%(mod)s\". After a run, close slsbPatcher; MO2 then lists that mod. "
+                "Enable it and keep it at the bottom.", head=head, mod=OUTPUT_MOD)

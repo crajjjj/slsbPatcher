@@ -23,9 +23,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, actionlog, armor, convert, engine, gamedata, install, runlog, scenebuilder
+from . import __version__, actionlog, armor, convert, engine, gamedata, i18n, install, runlog, scenebuilder
 from .armorgui import ArmorPage, KeywordList
-from .widgets import CHECKED, MIXED, UNCHECKED, count as _count, open_folder as _open_folder
+from .widgets import CHECKED, MIXED, UNCHECKED, open_folder as _open_folder
+
+_ = i18n._
+_n = i18n._n
+_fmt = i18n._fmt
 
 NEXUS = "https://www.nexusmods.com/skyrimspecialedition/mods/202287"
 ICON = Path(__file__).with_name("icon.ico")  # and icon.png beside it
@@ -37,10 +41,23 @@ THEMES = {
                   accent="#6f5ce6", accent_dark="#5d4bd0", accent_text="#ffffff", select="#e4e0fb", border="#d8d5e6",
                   good="#2f9a5d", warn="#b7791f"),
 }
-UI = ("Segoe UI", 10)
-UI_BOLD = ("Segoe UI Semibold", 10)
-BIG = ("Segoe UI Semibold", 14)
-MONO = ("Consolas", 10)
+MONO = ("Consolas", 10)  # the report holds scene names, tags and event names: always English data
+
+
+def ui_fonts() -> tuple[tuple, tuple, tuple]:
+    """(text, bold, big) in a family that has the glyphs of the language in use.
+
+    Segoe UI has no Chinese glyphs and Windows falls back one glyph at a time, which looks
+    ragged; Microsoft YaHei UI is Windows' own Chinese UI face.  MONO stays Consolas: the
+    report is data, not prose.
+
+    Bold is a weight, not a family: "Segoe UI Semibold" exists as a family, "Microsoft YaHei
+    UI Semibold" does not, and naming a family Tk cannot find falls back to SimSun at normal
+    weight (measured: tkfont.Font(...).actual("family") == "\u5b8b\u4f53").
+    """
+    if i18n.current().startswith("zh"):
+        return ("Microsoft YaHei UI", 10), ("Microsoft YaHei UI", 10, "bold"), ("Microsoft YaHei UI", 14, "bold")
+    return ("Segoe UI", 10), ("Segoe UI Semibold", 10), ("Segoe UI Semibold", 14)
 
 
 def _set_icon(root: tk.Tk) -> None:
@@ -70,22 +87,66 @@ def _save_settings(settings: dict) -> None:
         pass
 
 
+# A count and its noun are one msgid: "3 registries" has no Chinese equivalent built from
+# "3" and "registries", so each phrase below is translated whole, number included.
+def _scenes(count: int) -> str:
+    return _fmt(_n("%(n)d scene", "%(n)d scenes", count), n=count)
+
+
+def _registries(count: int) -> str:
+    return _fmt(_n("%(n)d registry", "%(n)d registries", count), n=count)
+
+
+def _packs(count: int) -> str:
+    return _fmt(_n("%(n)d pack", "%(n)d packs", count), n=count)
+
+
+def _files(count: int) -> str:
+    return _fmt(_n("%(n)d file", "%(n)d files", count), n=count)
+
+
+def _problems(count: int) -> str:
+    return _fmt(_n("%(n)d problem", "%(n)d problems", count), n=count)
+
+
+def _joined(parts: list[str]) -> str:
+    """Phrases that are already translated, joined the way this language writes a list."""
+    return _(", ").join(parts)
+
+
+def _sentences(parts: list[str]) -> str:
+    """Whole sentences, already translated, set one after another.
+
+    The space between them is not a msgid on purpose: gettext reads an empty msgstr as "not
+    translated" and falls back to the msgid, so " " could never be translated away.
+    """
+    return " ".join(parts)
+
+
+def _line_count(actionlog_file) -> str:
+    """One row of the log column: how many lines, and how many of them add or remove a tag."""
+    return _fmt("%(lines)d (%(adds)d+ %(removes)d-)", lines=len(actionlog_file.lines),
+                adds=actionlog_file.adds, removes=actionlog_file.removes)
+
+
 def _describe_input(path: Path) -> str:
     try:
         if not path.is_dir():
-            return "folder not found"
+            return _("folder not found")
         instance = gamedata.Mo2Instance.read(path)
         layers = gamedata.mo2_layers(path)
         if layers is not None:
             mods = sum(not layer.name.startswith("(") for layer in layers)
+            enabled = _fmt(_n("%(n)d enabled mod", "%(n)d enabled mods", mods), n=mods)
             if instance:
-                return f"MO2, profile {instance.selected_profile()}, {mods} enabled mods"
-            return f"MO2 profile, {mods} enabled mods"
+                return _fmt("MO2, profile %(profile)s, %(mods)s",
+                            profile=instance.selected_profile(), mods=enabled)
+            return _fmt("MO2 profile, %(mods)s", mods=enabled)
         if gamedata.looks_like_data(path):
-            return "one mod / Data folder"
-        return f"folder of {len(gamedata.layers_for_input(path))} pack folders"
+            return _("one mod / Data folder")
+        return _fmt("folder of %(n)d pack folders", n=len(gamedata.layers_for_input(path)))
     except Exception as error:  # a bad folder must not break the window
-        return f"unreadable: {error}"
+        return _fmt("unreadable: %(error)s", error=error)
 
 
 @dataclass
@@ -127,7 +188,9 @@ class App:
         self.messages: queue.Queue = queue.Queue()
         self.busy, self.job = False, "scenes"  # one job at a time, and the page it is for
         self.pending: dict[str, str] = {}  # page -> what to do there once the running job is done
-        self.said = {"scenes": ["", "Run"], "armor": ["", "Run"]}  # each page's status line and Run button
+        # Each page's status line and Run button. The button text is translated here: _say()
+        # writes it back whenever a page is shown, so a plain "Run" would undo the translation.
+        self.said = {"scenes": ["", _("Run")], "armor": ["", _("Run")]}
         self.old: set[str] = set()  # pages to preview again when they are shown: an option changed
         self.page = "scenes"
         self.scanned: engine.Scan | None = None
@@ -153,6 +216,7 @@ class App:
         self.official = bool(s.get("official_tags", False))
         self.author = s.get("author", "")
         self.scene_builder = s.get("scene_builder", "")
+        self.language = i18n.current()  # as loaded by launch(); Options may change it for next time
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self._fill_page())
         self.status_var = tk.StringVar()
@@ -186,37 +250,38 @@ class App:
             root.after(150, lambda: self._start("preview"))
         else:
             for page in self.said:
-                self._set_report("No load order yet.\n\nMenu > Options: add your MO2 profile folder (for example "
-                                 "MO2\\profiles\\Default), a Data folder, or a folder of extracted SLAL packs.", page)
-                self._say(page, "Menu > Options to add your load order.")
+                self._set_report(_("No load order yet.\n\nMenu > Options: add your MO2 profile folder (for example "
+                                   "MO2\\profiles\\Default), a Data folder, or a folder of extracted SLAL packs."), page)
+                self._say(page, _("Menu > Options to add your load order."))
 
     # ------------------------------------------------------------------ layout
 
     def _build(self) -> None:
         root = self.root
+        self.ui, self.ui_bold, self.big = ui_fonts()
         root.columnconfigure(0, weight=1)
         root.rowconfigure(1, weight=1)
 
         top = self.topbar = tk.Frame(root)
         top.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 4))
         top.columnconfigure(2, weight=1)
-        self.menu_button = tk.Button(top, text="Menu", command=self._show_menu)
+        self.menu_button = tk.Button(top, text=_("Menu"), command=self._show_menu)
         self.menu_button.grid(row=0, column=0, padx=(0, 4))
-        self.about_button = tk.Button(top, text="About", command=self._about)
+        self.about_button = tk.Button(top, text=_("About"), command=self._about)
         self.about_button.grid(row=0, column=1)
         search = ttk.Frame(top)
         search.grid(row=0, column=2)
-        ttk.Entry(search, textvariable=self.search_var, width=44, font=UI).pack(side="left", ipady=3)
-        ttk.Label(search, text=" ⌕", font=("Segoe UI", 12)).pack(side="left")
+        ttk.Entry(search, textvariable=self.search_var, width=44, font=self.ui).pack(side="left", ipady=3)
+        ttk.Label(search, text=" ⌕", font=(self.ui[0], 12)).pack(side="left")
         self.theme_button = tk.Button(top, text="☾" if self.theme == "dark" else "☀", command=self._toggle_theme)
         self.theme_button.grid(row=0, column=3)
 
         self.pages = ttk.Notebook(root, style="Pages.TNotebook")
         self.pages.grid(row=1, column=0, sticky="nsew", padx=12, pady=4)
         self.panes = ttk.Panedwindow(self.pages, orient="horizontal")
-        self.pages.add(self.panes, text="Scenes")
+        self.pages.add(self.panes, text=_("Scenes"))
         self.armor = ArmorPage(self, self.pages)
-        self.pages.add(self.armor.panes, text="Armor keywords")
+        self.pages.add(self.armor.panes, text=_("Armor keywords"))
         self.pages.bind("<<NotebookTabChanged>>", self._page_changed)
         left = ttk.Frame(self.panes)
         right = ttk.Frame(self.panes)
@@ -233,11 +298,12 @@ class App:
         packs = ttk.Frame(vpanes)
         packs.columnconfigure(0, weight=1)
         packs.rowconfigure(1, weight=1)
-        self.packs_label = ttk.Label(packs, text="SLAL packs and registries", style="Title.TLabel")
+        self.packs_label = ttk.Label(packs, text=_("SLAL packs and registries"), style="Title.TLabel")
         self.packs_label.grid(row=0, column=0, sticky="w", pady=(0, 2))
         self.packs_tree = self._tree(packs, (("tick", "", 34, False, "center"), ("num", "", 36, False, "e"),
-                                             ("name", "Name", 210, True, "w"), ("mod", "Mod", 210, True, "w"),
-                                             ("count", "Animations", 86, False, "e"), ("status", "What happens", 330, True, "w")))
+                                             ("name", _("Name"), 210, True, "w"), ("mod", _("Mod"), 210, True, "w"),
+                                             ("count", _("Animations"), 86, False, "e"),
+                                             ("status", _("What happens"), 360, True, "w")))
         self.packs_tree.bind("<Button-1>", lambda e: self._on_click(e, self.packs_tree, self._pack_on, self._set_pack))
         self.packs_tree.bind("<Button-3>", self._pack_menu)
         self.packs_tree.bind("<Double-1>", self._pack_double_click)
@@ -247,11 +313,12 @@ class App:
         logs = ttk.Frame(vpanes)
         logs.columnconfigure(0, weight=1)
         logs.rowconfigure(1, weight=1)
-        self.logs_label = ttk.Label(logs, text="SLATE action logs", style="Title.TLabel")
+        self.logs_label = ttk.Label(logs, text=_("SLATE action logs"), style="Title.TLabel")
         self.logs_label.grid(row=0, column=0, sticky="w", pady=(6, 2))
         self.logs_tree = self._tree(logs, (("tick", "", 34, False, "center"), ("num", "", 36, False, "e"),
-                                           ("name", "Name", 230, True, "w"), ("source", "From", 210, True, "w"),
-                                           ("lines", "Lines", 130, False, "e"), ("status", "What happens", 300, True, "w")))
+                                           ("name", _("Name"), 230, True, "w"), ("source", _("From"), 210, True, "w"),
+                                           ("lines", _("Lines"), 130, False, "e"),
+                                           ("status", _("What happens"), 300, True, "w")))
         self.logs_tree.bind("<Button-1>", lambda e: self._on_click(e, self.logs_tree, self._log_on, self._set_log))
         self.logs_tree.bind("<Button-3>", self._log_menu)
         self.logs_tree.bind("<space>", lambda e: self._toggle_selected(self.logs_tree, self._log_on, self._set_log))
@@ -260,12 +327,12 @@ class App:
         right.columnconfigure(0, weight=1)
         right.rowconfigure(0, weight=1)
         self.tabs, self.report_text, self.changes_tree = self._result_tabs(right, (
-            ("#0", "What", 360, "w"), ("added", "Added", 64, "e"), ("removed", "Removed", 70, "e"),
-            ("detail", "Details", 220, "w")))
+            ("#0", _("What"), 360, "w"), ("added", _("Added"), 64, "e"), ("removed", _("Removed"), 70, "e"),
+            ("detail", _("Details"), 220, "w")))
 
         self.status = ttk.Label(root, textvariable=self.status_var, style="Muted.TLabel")
         self.status.grid(row=2, column=0, sticky="w", padx=14, pady=(2, 4))
-        self.run_button = tk.Button(root, text="Run", command=lambda: self._start("run"), font=BIG, relief="flat",
+        self.run_button = tk.Button(root, text=_("Run"), command=lambda: self._start("run"), font=self.big, relief="flat",
                                     bd=0, cursor="hand2", pady=14)
         self.run_button.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 12))
 
@@ -284,7 +351,7 @@ class App:
         hbar = ttk.Scrollbar(report, orient="horizontal", command=text.xview)
         hbar.grid(row=1, column=0, sticky="ew")
         text.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
-        tabs.add(report, text="Report")
+        tabs.add(report, text=_("Report"))
         changes = ttk.Frame(tabs, style="Panel.TFrame")
         changes.columnconfigure(0, weight=1)
         changes.rowconfigure(0, weight=1)
@@ -296,7 +363,7 @@ class App:
         bar = ttk.Scrollbar(changes, orient="vertical", command=tree.yview)
         bar.grid(row=0, column=1, sticky="ns")
         tree.configure(yscrollcommand=bar.set)
-        tabs.add(changes, text="Changes")
+        tabs.add(changes, text=_("Changes"))
         return tabs, text, tree
 
     def _page_changed(self, _event=None) -> None:
@@ -342,42 +409,57 @@ class App:
 
     def _apply_theme(self) -> None:
         c = self.colors = THEMES[self.theme]
+        self.ui, self.ui_bold, self.big = ui_fonts()
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure(".", background=c["bg"], foreground=c["text"], font=UI, bordercolor=c["border"],
+        style.configure(".", background=c["bg"], foreground=c["text"], font=self.ui, bordercolor=c["border"],
                         lightcolor=c["bg"], darkcolor=c["bg"], troughcolor=c["bg"], focuscolor=c["accent"])
         style.configure("TFrame", background=c["bg"])
         style.configure("Panel.TFrame", background=c["panel"])
         style.configure("TLabel", background=c["bg"], foreground=c["text"])
         style.configure("Muted.TLabel", foreground=c["muted"])
-        style.configure("Title.TLabel", font=UI_BOLD)
+        style.configure("Title.TLabel", font=self.ui_bold)
         style.configure("TPanedwindow", background=c["bg"])
         style.configure("Sash", sashthickness=6, gripcount=0)
         style.configure("Treeview", background=c["panel"], fieldbackground=c["panel"], foreground=c["text"],
                         rowheight=26, borderwidth=0, relief="flat")
         style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         style.map("Treeview", background=[("selected", c["select"])], foreground=[("selected", c["text"])])
-        style.configure("Treeview.Heading", background=c["bg"], foreground=c["muted"], relief="flat", font=UI_BOLD,
-                        padding=(6, 6), borderwidth=0)
+        style.configure("Treeview.Heading", background=c["bg"], foreground=c["muted"], relief="flat",
+                        font=self.ui_bold, padding=(6, 6), borderwidth=0)
         style.map("Treeview.Heading", background=[("active", c["bg"]), ("pressed", c["bg"])])
         style.configure("TScrollbar", background=c["panel"], troughcolor=c["bg"], bordercolor=c["bg"],
                         arrowcolor=c["muted"], relief="flat", gripcount=0)
         style.map("TScrollbar", background=[("active", c["select"]), ("pressed", c["select"])])
         style.configure("TNotebook", background=c["bg"], borderwidth=0, tabmargins=(0, 0, 0, 0))
-        style.configure("TNotebook.Tab", background=c["bg"], foreground=c["muted"], padding=(16, 7), font=UI_BOLD,
-                        borderwidth=0)
+        style.configure("TNotebook.Tab", background=c["bg"], foreground=c["muted"], padding=(16, 7),
+                        font=self.ui_bold, borderwidth=0)
         style.map("TNotebook.Tab", background=[("selected", c["panel"])], foreground=[("selected", c["text"])],
                   expand=[("selected", (0, 0, 0, 0))],
                   padding=[("selected", (16, 7))])
         # The page bar: larger, and the page shown is marked by its color, not by a box.
         style.configure("Pages.TNotebook", background=c["bg"], borderwidth=0, tabmargins=(0, 0, 0, 6))
         style.configure("Pages.TNotebook.Tab", background=c["bg"], foreground=c["muted"], padding=(18, 8),
-                        font=("Segoe UI Semibold", 11), borderwidth=0)
+                        font=(self.ui_bold[0], 11) + tuple(self.ui_bold[2:]), borderwidth=0)
         style.map("Pages.TNotebook.Tab", background=[("selected", c["select"]), ("active", c["panel"])],
                   foreground=[("selected", c["text"])], expand=[("selected", (0, 0, 0, 0))],
                   padding=[("selected", (18, 8))])
         style.configure("TEntry", fieldbackground=c["field"], foreground=c["text"], insertcolor=c["text"],
                         bordercolor=c["border"], lightcolor=c["border"], darkcolor=c["border"], padding=(8, 4))
+        # A readonly Combobox draws its own field: without this it keeps clam's white field and
+        # light text, which is nearly unreadable on the dark theme.
+        style.configure("TCombobox", fieldbackground=c["field"], background=c["panel"], foreground=c["text"],
+                        arrowcolor=c["muted"], bordercolor=c["border"], lightcolor=c["border"],
+                        darkcolor=c["border"], insertcolor=c["text"], padding=(8, 4))
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", c["field"])],
+                  foreground=[("readonly", c["text"])],
+                  background=[("active", c["select"]), ("pressed", c["select"])],
+                  arrowcolor=[("active", c["text"]), ("pressed", c["text"])])
+        # The dropdown itself is a plain Tk Listbox, outside ttk's style system.
+        for option, value in (("background", c["field"]), ("foreground", c["text"]),
+                              ("selectBackground", c["select"]), ("selectForeground", c["text"])):
+            self.root.option_add("*TCombobox*Listbox." + option, value, 80)
         style.configure("TButton", background=c["panel"], foreground=c["text"], bordercolor=c["border"],
                         lightcolor=c["panel"], darkcolor=c["panel"], padding=(12, 6), relief="flat")
         style.map("TButton", background=[("active", c["select"]), ("pressed", c["select"])])
@@ -386,15 +468,15 @@ class App:
         style.map("TCheckbutton", background=[("active", c["bg"])],
                   indicatorbackground=[("selected", c["field"]), ("pressed", c["field"])])
         style.configure("TLabelframe", background=c["bg"], bordercolor=c["border"], relief="solid")
-        style.configure("TLabelframe.Label", background=c["bg"], foreground=c["muted"], font=UI_BOLD)
+        style.configure("TLabelframe.Label", background=c["bg"], foreground=c["muted"], font=self.ui_bold)
 
         self.root.configure(bg=c["bg"])
         self.topbar.configure(bg=c["bg"])
         for button in (self.menu_button, self.about_button, self.theme_button):
             button.configure(bg=c["bg"], fg=c["text"], activebackground=c["select"], activeforeground=c["text"],
-                             relief="flat", bd=0, font=UI_BOLD, padx=12, pady=6, cursor="hand2",
+                             relief="flat", bd=0, font=self.ui_bold, padx=12, pady=6, cursor="hand2",
                              highlightthickness=0)
-        self.theme_button.configure(text="☾" if self.theme == "dark" else "☀", font=("Segoe UI", 12))
+        self.theme_button.configure(text="☾" if self.theme == "dark" else "☀", font=(self.ui[0], 12))
         for text in (self.report_text, self.armor.report_text):
             text.configure(bg=c["panel"], fg=c["text"], insertbackground=c["text"],
                            selectbackground=c["select"], selectforeground=c["text"])
@@ -407,7 +489,7 @@ class App:
             tree.tag_configure("convert", foreground=c["good"])
             tree.tag_configure("reconvert", foreground=c["accent"])
             tree.tag_configure("warn", foreground=c["warn"])
-        style.configure("Warn.TLabel", foreground=c["warn"], font=UI_BOLD)
+        style.configure("Warn.TLabel", foreground=c["warn"], font=self.ui_bold)
         self.armor.preview.themed()
 
     def _toggle_theme(self) -> None:
@@ -418,32 +500,39 @@ class App:
     def _callback_failed(self, kind, value, tb) -> None:
         """A Tk callback raised. The windowed exe has no console, so log it and say so on screen."""
         logging.getLogger("slsbpatcher").error("".join(traceback.format_exception(kind, value, tb)))
-        self.status_var.set(f"Error: {value} (details in slsbPatcher.log)")
+        self.status_var.set(_fmt("Error: %(error)s (details in slsbPatcher.log)", error=value))
 
     # ------------------------------------------------------------------ menus and dialogs
 
     def _menu(self, parent: tk.Misc | None = None) -> tk.Menu:
         c = self.colors
         return tk.Menu(parent or self.root, tearoff=0, bg=c["panel"], fg=c["text"], activebackground=c["select"],
-                       activeforeground=c["text"], relief="flat", bd=0, font=UI)
+                       activeforeground=c["text"], relief="flat", bd=0, font=self.ui)
 
     def _show_menu(self) -> None:
         menu = self._menu()
-        menu.add_command(label="Options...", command=self._options)
-        menu.add_command(label="Refresh preview", command=lambda: self._start("preview", rescan=True))
+        menu.add_command(label=_("Options..."), command=self._options)
+        menu.add_command(label=_("Refresh preview"), command=lambda: self._start("preview", rescan=True))
         menu.add_separator()
-        for what, tree, set_on in ((("outfits", self.armor.outfits_tree, self.armor.set_outfit),
-                                    ("plugins", self.armor.plugins_tree, self.armor.set_plugin)) if self.page == "armor" else
-                                   (("packs", self.packs_tree, self._set_pack), ("logs", self.logs_tree, self._set_log))):
-            menu.add_command(label=f"Tick all {what}", command=lambda t=tree, s=set_on: self._set_all(t, s, True))
-            menu.add_command(label=f"Untick all {what}", command=lambda t=tree, s=set_on: self._set_all(t, s, False))
+        if self.page == "armor":
+            items = ((_("outfits"), self.armor.outfits_tree, self.armor.set_outfit),
+                     (_("plugins"), self.armor.plugins_tree, self.armor.set_plugin))
+        else:
+            items = ((_("packs"), self.packs_tree, self._set_pack),
+                     (_("logs"), self.logs_tree, self._set_log))
+        for what, tree, set_on in items:
+            menu.add_command(label=_fmt("Tick all %(what)s", what=what),
+                             command=lambda t=tree, s=set_on: self._set_all(t, s, True))
+            menu.add_command(label=_fmt("Untick all %(what)s", what=what),
+                             command=lambda t=tree, s=set_on: self._set_all(t, s, False))
         menu.add_separator()
         out = Path(self.out)
-        menu.add_command(label="Open output folder", command=lambda: _open_folder(out), state="normal" if out.exists() else "disabled")
-        menu.add_command(label="Open log file", command=lambda: _open_folder(runlog.path()),
+        menu.add_command(label=_("Open output folder"), command=lambda: _open_folder(out),
+                         state="normal" if out.exists() else "disabled")
+        menu.add_command(label=_("Open log file"), command=lambda: _open_folder(runlog.path()),
                          state="normal" if runlog.path().exists() else "disabled")
         menu.add_separator()
-        menu.add_command(label="Exit", command=self._close)
+        menu.add_command(label=_("Exit"), command=self._close)
         x = self.menu_button.winfo_rootx()
         y = self.menu_button.winfo_rooty() + self.menu_button.winfo_height()
         menu.tk_popup(x, y)
@@ -451,7 +540,7 @@ class App:
     def _about(self) -> None:
         c = self.colors
         win = tk.Toplevel(self.root, bg=c["bg"])
-        win.title("About slsbPatcher")
+        win.title(_("About slsbPatcher"))
         win.transient(self.root)
         win.resizable(False, False)
         body = ttk.Frame(win, padding=(20, 18, 24, 10))
@@ -465,25 +554,26 @@ class App:
             pass
         name = ttk.Frame(head)
         name.pack(side="left")
-        ttk.Label(name, text=f"slsbPatcher {__version__}", font=BIG).pack(anchor="w")
-        ttk.Label(name, text="by crajjjj, GPL-3.0", style="Muted.TLabel").pack(anchor="w")
+        ttk.Label(name, text=f"slsbPatcher {__version__}", font=self.big).pack(anchor="w")
+        ttk.Label(name, text=_("by crajjjj, GPL-3.0"), style="Muted.TLabel").pack(anchor="w")
         for title, text in (
-                ("Scenes", "Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that "
-                           "have no conversion yet."),
-                ("Armor keywords", "Measures how much skin outfits show and gives the ones nobody tagged the keywords that "
-                                   "Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing "
-                                   "and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, and any item the "
-                                   "ones you pick by hand. Keyword Item Distributor gives them out."),
-                ("Built on", "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch "
-                             "rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."),
-                ("This installation", f"{install.describe() or 'Not installed in an MO2 instance.'}\n"
-                                      f"Settings: {install.settings_path()}\nLog: {runlog.path()}")):
+                (_("Scenes"), _("Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that "
+                                "have no conversion yet.")),
+                (_("Armor keywords"), _("Measures how much skin outfits show and gives the ones nobody tagged the keywords that "
+                                        "Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing "
+                                        "and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, and any item the "
+                                        "ones you pick by hand. Keyword Item Distributor gives them out.")),
+                (_("Built on"), _("SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch "
+                                  "rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD).")),
+                (_("This installation"), _fmt("%(installed)s\nSettings: %(settings)s\nLog: %(log)s",
+                                              installed=install.describe() or _("Not installed in an MO2 instance."),
+                                              settings=install.settings_path(), log=runlog.path()))):
             ttk.Label(body, text=title, style="Title.TLabel").pack(anchor="w", pady=(10, 2))
             ttk.Label(body, text=text, justify="left", wraplength=640).pack(anchor="w")
         buttons = ttk.Frame(win)
         buttons.pack(pady=(8, 16))
-        ttk.Button(buttons, text="Nexus page", command=lambda: webbrowser.open(NEXUS)).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Close", command=win.destroy).pack(side="left", padx=4)
+        ttk.Button(buttons, text=_("Nexus page"), command=lambda: webbrowser.open(NEXUS)).pack(side="left", padx=4)
+        ttk.Button(buttons, text=_("Close"), command=win.destroy).pack(side="left", padx=4)
         win.wait_visibility()  # a grab on a window that is not mapped yet fails
         win.grab_set()
 
@@ -516,14 +606,14 @@ class App:
             item = self.scanned.slal[row.json_index]
             forced = item.covered and self._left_out(item) > 0  # left-out animations re-convert it anyway
             var = tk.BooleanVar(value=forced or item.winner.path.name.lower() in self.reconvert)
-            menu.add_checkbutton(label="Re-convert (build its registry again, replacing the old one)", variable=var,
+            menu.add_checkbutton(label=_("Re-convert (build its registry again, replacing the old one)"), variable=var,
                                  state="normal" if item.covered and not forced else "disabled",
                                  command=lambda: self._set_reconvert(item.winner.path.name.lower(), var.get()))
-            menu.add_command(label="Choose animations...", command=lambda: self._choose_animations(item))
+            menu.add_command(label=_("Choose animations..."), command=lambda: self._choose_animations(item))
             path = item.winner.path
         else:
             path = self.scanned.registries[row.reg_index].winner.path
-        menu.add_command(label="Open containing folder", command=lambda: _open_folder(path))
+        menu.add_command(label=_("Open containing folder"), command=lambda: _open_folder(path))
         menu.tk_popup(event.x_root, event.y_root)
 
     def _choose_animations(self, item: engine.SlalJson) -> None:
@@ -553,9 +643,9 @@ class App:
         tree.selection_set(iid)
         row = self.log_rows[int(iid.split(":")[0])]
         menu = self._menu()
-        menu.add_command(label="Open containing folder", command=lambda: _open_folder(row.path))
+        menu.add_command(label=_("Open containing folder"), command=lambda: _open_folder(row.path))
         if not row.installed:
-            menu.add_command(label="Remove this added log", command=lambda: self._remove_log(row))
+            menu.add_command(label=_("Remove this added log"), command=lambda: self._remove_log(row))
         menu.tk_popup(event.x_root, event.y_root)
 
     def _remove_log(self, row: LogRow) -> None:
@@ -629,32 +719,36 @@ class App:
         for index, registry in enumerate(found.registries):
             if index not in sources:  # a registry no installed SLAL json is the source of
                 self.rows.append(PackRow("reg:" + registry.winner.rel.lower(), registry.winner.path.name,
-                                         registry.winner.layer.name, f"{len(registry.parsed.scenes)} scenes", reg_index=index))
+                                         registry.winner.layer.name, _scenes(len(registry.parsed.scenes)),
+                                         reg_index=index))
         self.rows.sort(key=lambda r: (r.mod.lower(), r.name.lower()))
         actionlog.build_logs(found.installed_logs + found.extra_logs, self.official)  # fills the line counts
         self.log_rows = []
         for f in found.installed_logs:
-            self.log_rows.append(LogRow(f.path.name.lower(), f.path.name, f.layer, f"{len(f.lines)} ({f.adds}+ {f.removes}-)", True, f.path))
+            self.log_rows.append(LogRow(f.path.name.lower(), f.path.name, f.layer, _line_count(f), True, f.path))
         for f in found.extra_logs:
-            self.log_rows.append(LogRow(f.path.name.lower(), f.path.name, str(f.path.parent), f"{len(f.lines)} ({f.adds}+ {f.removes}-)", False, f.path))
+            self.log_rows.append(LogRow(f.path.name.lower(), f.path.name, str(f.path.parent), _line_count(f), False, f.path))
 
     def _registry_status(self, rel: str) -> tuple[str, str]:
+        """How one registry will fare, as a whole sentence, and its tag."""
         if not self.patch:
-            return "has a registry (patching is off)", "on"
+            return _("has a registry (patching is off)"), "on"
         o = self.outcome
         if o is not None:
             patched = next((p for p in o.patched if p.rel == rel), None)
             if patched:
-                placed = f", {_count(len(patched.placed), 'scene')} placed" if patched.placed else ""
-                return f"patched: +{patched.added} -{patched.removed} in {_count(len(patched.scenes), 'scene')}{placed}", "on"
+                placed = _fmt(", %(scenes)s placed", scenes=_scenes(len(patched.placed))) if patched.placed else ""
+                return _fmt("patched: +%(added)d -%(removed)d in %(scenes)s%(placed)s",
+                            added=patched.added, removed=patched.removed,
+                            scenes=_scenes(len(patched.scenes)), placed=placed), "on"
             if rel in o.left_alone_registries:
-                return "left alone", "off"
-            return "up to date", "on"
-        return "has a registry: patched with the logs", "on"
+                return _("left alone"), "off"
+            return _("up to date"), "on"
+        return _("has a registry: patched with the logs"), "on"
 
     def _pack_status(self, row: PackRow) -> tuple[str, str]:
         if not self._pack_on(row.key):
-            return "left alone", "off"
+            return _("left alone"), "off"
         found, o = self.scanned, self.outcome
         if row.json_index is None:
             return self._registry_status(found.registries[row.reg_index].winner.rel)
@@ -662,51 +756,59 @@ class App:
         name = item.winner.path.name.lower()
         produced = next((p for p in o.produced if p.json_name.lower() == name), None) if o else None
         left = self._left_out(item)
-        left_text = f", {_count(left, 'animation')} left out" if left else ""
+        left_text = _fmt(", %(animations)s left out", animations=_fmt(
+            _n("%(n)d animation", "%(n)d animations", left), n=left)) if left else ""
         reconverting = self.convert and item.covered and (name in self.reconvert or left > 0)
         if self.convert and item.animations and left == len(item.animations):
             if item.covered:
-                return "every animation left out: its registry stays as it is", "warn"
-            return "every animation left out: not converted", "off"
+                return _("every animation left out: its registry stays as it is"), "warn"
+            return _("every animation left out: not converted"), "off"
         if reconverting:
             drops = next((d for j, _, d in o.reconvert_drops if j.lower() == name), []) if o else []
             if drops:
                 # Scenes the old registry has and the installed SLAL json does not: the user should know.
-                left_text += f"; drops {_count(len(drops), 'scene')} not in the SLAL json"
+                left_text += _fmt("; drops %(scenes)s not in the SLAL json", scenes=_scenes(len(drops)))
                 tag = "warn"
             else:
                 tag = "reconvert"
             if produced:
-                return f"re-converted: {_count(len(produced.scenes), 'scene')}{left_text}, replaces its registry", tag
-            return f"re-convert: replaces its registry{left_text}", tag
+                return _fmt("re-converted: %(scenes)s%(left)s, replaces its registry",
+                            scenes=_scenes(len(produced.scenes)), left=left_text), tag
+            return _fmt("re-convert: replaces its registry%(left)s", left=left_text), tag
         if not item.covered:
             if not item.animations:
-                return "no animations", "off"
+                return _("no animations"), "off"
             if not self.convert:
-                return "no registry (converting is off)", "warn"
+                return _("no registry (converting is off)"), "warn"
             if produced:
-                return f"converted: {_count(len(produced.scenes), 'scene')}{left_text}", "convert"
-            return f"no registry: converted{left_text}", "convert"
+                return _fmt("converted: %(scenes)s%(left)s",
+                            scenes=_scenes(len(produced.scenes)), left=left_text), "convert"
+            return _fmt("no registry: converted%(left)s", left=left_text), "convert"
         text, tag = self._registry_status(found.registries[item.main_registry()].winner.rel)
         partial = next((p for p in o.partial if p.json_name.lower() == name), None) if o else None
         # Animations left out on purpose are not missing (the preview leaves them out of `partial`).
         missing = len(partial.missing) if partial else (0 if o else len(item.animations) - item.covered)
         if missing:
-            text += f"; {missing} animations in no registry"
+            # The registry's own sentence arrives already translated, so the missing count
+            # cannot be glued on as a second half: one msgid holds the whole line instead,
+            # with the status passed in as a placeholder.
+            text = _fmt(_n("%(status)s; %(n)d animation in no registry",
+                           "%(status)s; %(n)d animations in no registry", missing),
+                        status=text, n=missing)
             tag = "warn" if tag == "on" else tag
         return text, tag
 
     def _log_status(self, row: LogRow) -> tuple[str, str]:
         if row.key in self.skip_logs:
-            return "left out", "off"
+            return _("left out"), "off"
         o = self.outcome
         if o is not None:
             changes = [c for p in o.patched for c in p.changes if c.log == row.name]
             if changes:
                 added = sum(c.added for c in changes)
-                return f"applied: +{added} -{len(changes) - added}", "on"
-            return "no changes (already in the registries, or scenes not installed)", "on"
-        return "applied when patching", "on"
+                return _fmt("applied: +%(added)d -%(removed)d", added=added, removed=len(changes) - added), "on"
+            return _("no changes (already in the registries, or scenes not installed)"), "on"
+        return _("applied when patching"), "on"
 
     @staticmethod
     def _clear(tree) -> tuple:
@@ -742,7 +844,9 @@ class App:
         self._restore(tree, state)
         self._heading_tick(tree, self._pack_on)
         on_count = sum(self._pack_on(r.key) for r in self.rows)
-        self.packs_label.configure(text=f"SLAL packs and registries  ({on_count} of {len(self.rows)} ticked)")
+        self.packs_label.configure(text=_fmt("%(what)s  (%(on)d of %(total)d ticked)",
+                                             what=_("SLAL packs and registries"),
+                                             on=on_count, total=len(self.rows)))
 
         tree = self.logs_tree
         state = self._clear(tree)
@@ -758,7 +862,9 @@ class App:
         self._restore(tree, state)
         self._heading_tick(tree, self._log_on)
         on_count = sum(r.key not in self.skip_logs for r in self.log_rows)
-        self.logs_label.configure(text=f"SLATE action logs  ({on_count} of {len(self.log_rows)} ticked)")
+        self.logs_label.configure(text=_fmt("%(what)s  (%(on)d of %(total)d ticked)",
+                                            what=_("SLATE action logs"),
+                                            on=on_count, total=len(self.log_rows)))
 
     def _heading_tick(self, tree, is_on) -> None:
         keys = tree.get_children()
@@ -768,14 +874,16 @@ class App:
     def _refresh_caption(self) -> None:
         if not self.inputs:
             for caption in (self.caption, self.armor.caption):
-                caption.configure(text="No load order: Menu > Options.")
+                caption.configure(text=_("No load order: Menu > Options."))
             return
         parts = []
         for path in self.inputs:
             instance = gamedata.Mo2Instance.read(path)
-            parts.append(f"{path} (MO2, profile {instance.selected_profile()})" if instance else str(path))
+            parts.append(_fmt("%(path)s (MO2, profile %(profile)s)", path=path,
+                              profile=instance.selected_profile()) if instance else str(path))
         for caption in (self.caption, self.armor.caption):
-            caption.configure(text=f"Load order: {'; '.join(parts)}   →   output: {self.out}")
+            caption.configure(text=_fmt("Load order: %(inputs)s   →   output: %(out)s",
+                                        inputs=_joined(parts), out=self.out))
 
     # ------------------------------------------------------------------ report
 
@@ -802,17 +910,22 @@ class App:
         if outcome.patched:
             changes = [c for p in outcome.patched for c in p.changes]
             added = sum(c.added for c in changes)
-            top = tree.insert("", "end", open=True, text=f"Patched registries ({len(outcome.patched)} of {outcome.registries})",
-                              values=(added, len(changes) - added, _count(sum(len(p.scenes) for p in outcome.patched), "scene")))
+            top = tree.insert("", "end", open=True,
+                              text=_fmt("Patched registries (%(patched)d of %(total)d)",
+                                        patched=len(outcome.patched), total=outcome.registries),
+                              values=(added, len(changes) - added,
+                                      _scenes(sum(len(p.scenes) for p in outcome.patched))))
             for mod, items in engine.by_mod(outcome.patched):
                 mod_node = tree.insert(top, "end", open=len(outcome.patched) <= 12, text=mod,
                                        values=(sum(p.added for p in items), sum(p.removed for p in items),
-                                               _count(len(items), "registry", "registries")))
+                                               _registries(len(items))))
                 for p in items:
-                    detail = _count(len(p.scenes), "scene") + (f", {len(p.placed)} placed" if p.placed else "")                         + (", and its project" if p.project_rel else "")
+                    detail = _scenes(len(p.scenes)) + (_fmt(", %(n)d placed", n=len(p.placed)) if p.placed else "") \
+                        + (_(", and its project") if p.project_rel else "")
                     reg = tree.insert(mod_node, "end", text=p.rel.rsplit("/", 1)[-1], values=(p.added, p.removed, detail))
                     if p.placed:
-                        node = tree.insert(reg, "end", text="Placed as legacy SexLab did", values=("", "", _count(len(p.placed), "scene")))
+                        node = tree.insert(reg, "end", text=_("Placed as legacy SexLab did"),
+                                           values=("", "", _scenes(len(p.placed))))
                         for scene in p.placed:
                             tree.insert(node, "end", text=scene.name, values=("", "", scene.what()))
                     by_scene: dict[str, list] = {}
@@ -824,49 +937,57 @@ class App:
                         for change in items_:
                             tree.insert(scene_node, "end", text=f"{'+' if change.added else '-'} {change.tag}",
                                         values=("", "", change.log))
-            tags = tree.insert("", "end", text="Tags changed", values=("", "", "how many scenes got the change"))
+            tags = tree.insert("", "end", text=_("Tags changed"),
+                               values=("", "", _("how many scenes got the change")))
             for tag, count in engine.tag_counts(outcome.patched):
                 tree.insert(tags, "end", text=tag, values=(count if tag.startswith("+") else "",
                                                            count if tag.startswith("-") else "", ""))
-            logs = tree.insert("", "end", text="By action log")
+            logs = tree.insert("", "end", text=_("By action log"))
             for f in outcome.logs:
                 items_ = [c for c in changes if c.log == f.path.name]
                 tree.insert(logs, "end", text=f.path.name, values=(
                     sum(c.added for c in items_), sum(not c.added for c in items_),
-                    "" if items_ else "no changes: already in the registries, or scenes not installed"))
+                    "" if items_ else _("no changes: already in the registries, or scenes not installed")))
         elif outcome.options.patch:
-            reason = ("no action logs ticked" if not outcome.logs else
-                      "no registries in the load order" if not outcome.registries else
-                      "every ticked registry already matches the logs")
-            tree.insert("", "end", text="Nothing to patch", values=("", "", reason))
+            reason = (_("no action logs ticked") if not outcome.logs else
+                      _("no registries in the load order") if not outcome.registries else
+                      _("every ticked registry already matches the logs"))
+            tree.insert("", "end", text=_("Nothing to patch"), values=("", "", reason))
         if outcome.produced:
-            node = tree.insert("", "end", open=True, text=f"New conversions ({len(outcome.produced)})",
-                               values=("", "", _count(sum(len(p.scenes) for p in outcome.produced), "scene")))
+            node = tree.insert("", "end", open=True,
+                               text=_fmt("New conversions (%(n)d)", n=len(outcome.produced)),
+                               values=("", "", _scenes(sum(len(p.scenes) for p in outcome.produced))))
             for p in outcome.produced:
                 tree.insert(node, "end", text=f"{p.json_name}  ->  {p.slr_rel.rsplit('/', 1)[-1]}",
-                            values=("", "", f"{_count(len(p.scenes), 'scene')}, {p.module}"))
+                            values=("", "", _fmt("%(scenes)s, %(module)s",
+                                                 scenes=_scenes(len(p.scenes)), module=p.module)))
         if outcome.would_convert:
-            node = tree.insert("", "end", open=True, text=f"Will convert ({len(outcome.would_convert)})")
+            node = tree.insert("", "end", open=True,
+                               text=_fmt("Will convert (%(n)d)", n=len(outcome.would_convert)))
             for name, mod in outcome.would_convert:
                 tree.insert(node, "end", text=name, values=("", "", mod))
         if outcome.left_alone_packs or outcome.left_alone_registries:
-            node = tree.insert("", "end", text=f"Left alone, unticked ({len(outcome.left_alone_packs) + len(outcome.left_alone_registries)})")
+            node = tree.insert("", "end", text=_fmt(
+                "Left alone, unticked (%(n)d)",
+                n=len(outcome.left_alone_packs) + len(outcome.left_alone_registries)))
             for name in outcome.left_alone_packs + [r.rsplit("/", 1)[-1] for r in outcome.left_alone_registries]:
                 tree.insert(node, "end", text=name)
         if outcome.partial:
-            node = tree.insert("", "end", text=f"Partly converted packs ({len(outcome.partial)})",
-                               values=("", "", "right-click a pack: Re-convert adds the rest"))
+            node = tree.insert("", "end", text=_fmt("Partly converted packs (%(n)d)", n=len(outcome.partial)),
+                               values=("", "", _("right-click a pack: Re-convert adds the rest")))
             for p in outcome.partial:
                 item = tree.insert(node, "end", text=p.json_name,
-                                   values=("", "", f"{len(p.missing)} of {p.total} animations in no registry"))
+                                   values=("", "", _fmt("%(missing)d of %(total)d animations in no registry",
+                                                        missing=len(p.missing), total=p.total)))
                 for name in p.missing:
                     tree.insert(item, "end", text=name)
         if outcome.unmatched:
-            node = tree.insert("", "end", text=f"Scenes in the logs that are not installed ({len(outcome.unmatched)})")
+            node = tree.insert("", "end",
+                               text=_fmt("Scenes in the logs that are not installed (%(n)d)", n=len(outcome.unmatched)))
             for name in outcome.unmatched:
                 tree.insert(node, "end", text=name)
         if outcome.problems:
-            node = tree.insert("", "end", open=True, text=f"Problems ({len(outcome.problems)})")
+            node = tree.insert("", "end", open=True, text=_fmt("Problems (%(n)d)", n=len(outcome.problems)))
             for problem in outcome.problems:
                 tree.insert(node, "end", text=problem)
 
@@ -900,12 +1021,13 @@ class App:
             self.pending[page] = "run" if "run" in (kind, self.pending.get(page)) else kind
             return
         if not self.inputs:
-            self._say(page, "Menu > Options to add your load order.")
+            self._say(page, _("Menu > Options to add your load order."))
             return
         if kind == "run":
             refusal = engine.out_refusal(Path(self.out))
             if refusal:
-                messagebox.showerror("slsbPatcher", f"{refusal}.\n\nChange the output folder in Menu > Options.")
+                messagebox.showerror("slsbPatcher", _fmt("%(refusal)s.\n\nChange the output folder in Menu > Options.",
+                                                        refusal=refusal))
                 return
         self._remember()
         self.old.discard(page)
@@ -914,12 +1036,12 @@ class App:
         scanned, scan_key = (self.armor.scanned, self.armor.scan_key) if page == "armor" else (self.scanned, self.scan_key)
         reuse = None if rescan or scan_key != key else scanned
         self.busy, self.job = True, page
-        self.run_button.configure(text="Working...", state="disabled")
+        self.run_button.configure(text=_("Working..."), state="disabled")
         if kind == "run":
             self._set_report("", page)
-            self.status_var.set("Writing keywords..." if page == "armor" else "Patching and converting...")
+            self.status_var.set(_("Writing keywords...") if page == "armor" else _("Patching and converting..."))
         else:
-            self.status_var.set("Reading the load order..." if reuse is None else "Previewing...")
+            self.status_var.set(_("Reading the load order...") if reuse is None else _("Previewing..."))
         threading.Thread(target=self._work, args=(page, kind, options, key, reuse), daemon=True).start()
 
     def _work(self, page: str, kind: str, options, key: tuple, found) -> None:
@@ -974,7 +1096,7 @@ class App:
             error, details = message
             runlog.write([details])  # the report pane is gone once the window closes
             self._append_report(details, page)
-            self._say(page, f"Failed: {error}", "Run")
+            self._say(page, _fmt("Failed: %(error)s", error=error), _("Run"))
             messagebox.showerror("slsbPatcher", str(error))
         elif kind == "idle":
             self.busy = False
@@ -986,33 +1108,41 @@ class App:
 
     def _after_preview(self, o: engine.Outcome) -> None:
         parts = []
+        # The noun is already inflected by the helpers, so these are one form in both numbers.
         if o.patched:
-            parts.append(f"{_count(len(o.patched), 'registry', 'registries')} to patch")
+            parts.append(_fmt("%(count)s to patch", count=_registries(len(o.patched))))
         if o.would_convert:
-            parts.append(f"{_count(len(o.would_convert), 'pack')} to convert")
+            parts.append(_fmt("%(count)s to convert", count=_packs(len(o.would_convert))))
         left = len(o.left_alone_packs) + len(o.left_alone_registries)
         if left:
-            parts.append(f"{left} left alone")
-        text = "Preview: " + (", ".join(parts) if parts else "nothing to do") + ". Tick or untick, then press Run."
+            parts.append(_fmt("%(n)d left alone", n=left))
+        sentences = [_fmt("Preview: %(parts)s. Tick or untick, then press Run.",
+                          parts=_joined(parts) if parts else _("nothing to do"))]
         if o.problems:
-            text += f" {_count(len(o.problems), 'problem')} in the report."
-        self._say("scenes", text, "Run" if o.patched or o.would_convert else "Run (nothing to write)")
+            sentences.append(_fmt("%(problems)s in the report.", problems=_problems(len(o.problems))))
+        self._say("scenes", _sentences(sentences),
+                  _("Run") if o.patched or o.would_convert else _("Run (nothing to write)"))
 
     def _after_run(self, o: engine.Outcome) -> None:
+        # Each sentence below is one msgid; they are set one after another, never cut in two.
         instance = install.mo2()
-        if o.out and instance and o.out.parent == instance.mods.resolve():
-            text = (f"Wrote {_count(o.written, 'file')} to the mod \"{o.out.name}\". Close slsbPatcher so MO2 picks it up"
-                    + (", then run Pandora." if o.converted else ".")
-                    + " Keep your conversion mods enabled: the output holds only the files that changed.")
+        parts = []
+        as_mod = bool(o.out and instance and o.out.parent == instance.mods.resolve())
+        if as_mod:
+            parts.append(_fmt("Wrote %(files)s to the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up.",
+                              files=_files(o.written), mod=o.out.name))
         elif o.out:
-            text = f"Wrote {_count(o.written, 'file')} to {o.out}. Install that folder as a mod with the highest priority."
-            if o.converted:
-                text += " Then run Pandora."
+            parts.append(_fmt("Wrote %(files)s to %(out)s. Install that folder as a mod with the highest priority.",
+                              files=_files(o.written), out=o.out))
         else:
-            text = "Nothing to write."
+            parts.append(_("Nothing to write."))
+        if o.converted:
+            parts.append(_("Then run Pandora."))
+        if as_mod:
+            parts.append(_("Keep your conversion mods enabled: the output holds only the files that changed."))
         if o.problems:
-            text += f" {_count(len(o.problems), 'problem')} in the report."
-        self._say("scenes", text, "Done. Run again")
+            parts.append(_fmt("%(problems)s in the report.", problems=_problems(len(o.problems))))
+        self._say("scenes", _sentences(parts), _("Done. Run again"))
 
     # ------------------------------------------------------------------ settings
 
@@ -1042,7 +1172,7 @@ class OptionsDialog(tk.Toplevel):
         super().__init__(app.root, bg=app.colors["bg"])
         self.app = app
         self.result: str | None = None
-        self.title("Options")
+        self.title(_("Options"))
         self.transient(app.root)
         self.resizable(True, True)
         self.inputs = list(app.inputs)
@@ -1053,9 +1183,11 @@ class OptionsDialog(tk.Toplevel):
         self.convert_var = tk.BooleanVar(value=app.convert)
         self.official_var = tk.BooleanVar(value=app.official)
         self.zip_var = tk.BooleanVar(value=app.zip)
+        self.language = app.language
         self.author_var = tk.StringVar(value=app.author)
         self.sb_var = tk.StringVar(value=app.scene_builder)
         self.out_var = tk.StringVar(value=app.out)
+        self.language_var = tk.StringVar(value=self._language_label(self.language))
         self._build()
         self.update_idletasks()
         # As tall as its content, but never taller than the screen: the body scrolls instead.
@@ -1085,8 +1217,24 @@ class OptionsDialog(tk.Toplevel):
         c = self.app.colors
         box = tk.Listbox(parent, height=height, bg=c["field"], fg=c["text"], selectbackground=c["select"],
                          selectforeground=c["text"], relief="flat", bd=0, highlightthickness=1,
-                         highlightbackground=c["border"], highlightcolor=c["accent"], font=UI, activestyle="none")
+                         highlightbackground=c["border"], highlightcolor=c["accent"], font=ui_fonts()[0],
+                         activestyle="none")
         return box
+
+    @staticmethod
+    def _language_label(code: str) -> str:
+        """A language's own name for itself, with the code kept so the choice can be read back."""
+        names = {"en": "English", "zh_CN": "简体中文", "zh_TW": "繁體中文"}
+        return names.get(code, code) + " " + code
+
+    def _language_code(self) -> str:
+        return (self.language_var.get() or " ").split(" ")[-1]
+
+    def _language_changed(self, _event=None) -> None:
+        if self._language_code() == self.language:
+            return
+        messagebox.showinfo("slsbPatcher", _("The language takes effect after slsbPatcher is restarted."),
+                            parent=self)
 
     def _build(self) -> None:
         c = self.app.colors
@@ -1108,98 +1256,115 @@ class OptionsDialog(tk.Toplevel):
         self.footer = ttk.Frame(self, padding=(14, 8, 14, 12))
         self.footer.grid(row=1, column=0, columnspan=2, sticky="ew")
 
-        frame = ttk.LabelFrame(body, text="Load order", padding=8)
+        frame = ttk.LabelFrame(body, text=_("Load order"), padding=8)
         frame.grid(row=0, column=0, sticky="ew")
         frame.columnconfigure(0, weight=1)
         self.inputs_box = self._listbox(frame, 4)
         self.inputs_box.grid(row=0, column=0, sticky="ew")
         buttons = ttk.Frame(frame)
         buttons.grid(row=0, column=1, sticky="n", padx=(8, 0))
-        for text, command in (("Add folder...", self._add_input), ("Remove", self._remove_input),
-                              ("Move up", lambda: self._move_input(-1)), ("Move down", lambda: self._move_input(1))):
+        for text, command in ((_("Add folder..."), self._add_input), (_("Remove"), self._remove_input),
+                              (_("Move up"), lambda: self._move_input(-1)), (_("Move down"), lambda: self._move_input(1))):
             ttk.Button(buttons, text=text, command=command, width=14).pack(fill="x", pady=(0, 3))
-        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=_(
             "An MO2 instance or profile folder (an instance follows the profile MO2 has selected), a Data folder, "
             "or a folder of extracted SLAL packs. A lower row wins over the rows above it.")).grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        frame = ttk.LabelFrame(body, text="Extra action logs (besides the ones installed in the load order)", padding=8)
+        frame = ttk.LabelFrame(body, text=_("Extra action logs (besides the ones installed in the load order)"),
+                               padding=8)
         frame.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         frame.columnconfigure(0, weight=1)
         self.logs_box = self._listbox(frame, 3)
         self.logs_box.grid(row=0, column=0, sticky="ew")
         buttons = ttk.Frame(frame)
         buttons.grid(row=0, column=1, sticky="n", padx=(8, 0))
-        for text, command in (("Add file...", self._add_log_file), ("Add folder...", self._add_log_folder),
-                              ("Remove", self._remove_log)):
+        for text, command in ((_("Add file..."), self._add_log_file), (_("Add folder..."), self._add_log_folder),
+                              (_("Remove"), self._remove_log)):
             ttk.Button(buttons, text=text, command=command, width=14).pack(fill="x", pady=(0, 3))
 
-        frame = ttk.LabelFrame(body, text="What to do", padding=8)
+        frame = ttk.LabelFrame(body, text=_("What to do"), padding=8)
         frame.grid(row=2, column=0, sticky="ew", pady=(10, 0))
-        ttk.Checkbutton(frame, text="Patch existing conversions with the ticked action logs",
+        ttk.Checkbutton(frame, text=_("Patch existing conversions with the ticked action logs"),
                         variable=self.patch_var).pack(anchor="w")
-        ttk.Checkbutton(frame, text="When patching, place scenes that still hold their SLAL pack's own offsets the way "
-                        "legacy SexLab did", variable=self.placement_var).pack(anchor="w", pady=(3, 0))
-        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+        ttk.Checkbutton(frame, text=_("When patching, place scenes that still hold their SLAL pack's own offsets the way "
+                                      "legacy SexLab did"), variable=self.placement_var).pack(anchor="w", pady=(3, 0))
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=_(
             "Older conversions copied SLAL offsets 1:1, without the centering and furniture markers those offsets "
             "were made for. Scenes placed any other way (by hand, or by a newer converter) are left as they are.")).pack(
             anchor="w", pady=(2, 0))
-        ttk.Checkbutton(frame, text="Convert ticked SLAL packs that have no conversion yet",
+        ttk.Checkbutton(frame, text=_("Convert ticked SLAL packs that have no conversion yet"),
                         variable=self.convert_var).pack(anchor="w", pady=(3, 0))
-        ttk.Checkbutton(frame, text="When patching, also apply lines naming P+ official tags (anal, leadin, oral ...) "
-                        "to every stage", variable=self.official_var).pack(anchor="w", pady=(3, 0))
-        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+        ttk.Checkbutton(frame, text=_("When patching, also apply lines naming P+ official tags (anal, leadin, oral ...) "
+                                      "to every stage"), variable=self.official_var).pack(anchor="w", pady=(3, 0))
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=_(
             "Official tags are off by default, as in SLATE NG: P+ reads them per stage, so a scene-wide "
             "\"leadin\" makes every stage a lead-in.")).pack(anchor="w", pady=(2, 0))
 
-        frame = ttk.LabelFrame(body, text="Converting", padding=8)
+        frame = ttk.LabelFrame(body, text=_("Converting"), padding=8)
         frame.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         frame.columnconfigure(1, weight=1)
-        ttk.Label(frame, text="Pack author").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text=_("Pack author")).grid(row=0, column=0, sticky="w")
         ttk.Entry(frame, textvariable=self.author_var, width=30).grid(row=0, column=1, sticky="w", padx=(8, 0))
-        ttk.Label(frame, text="Earlier conversions to keep the pack hash and ids from (folders of *.slsb.json; "
-                  "installed ones are found by themselves):").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 2))
+        ttk.Label(frame, text=_("Earlier conversions to keep the pack hash and ids from (folders of *.slsb.json; "
+                                "installed ones are found by themselves):")).grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(8, 2))
         self.update_box = self._listbox(frame, 2)
         self.update_box.grid(row=3, column=0, columnspan=2, sticky="ew")
         buttons = ttk.Frame(frame)
         buttons.grid(row=3, column=2, sticky="n", padx=(8, 0))
-        ttk.Button(buttons, text="Add folder...", command=self._add_update, width=14).pack(fill="x")
-        ttk.Button(buttons, text="Remove", command=self._remove_update, width=14).pack(fill="x", pady=(3, 0))
+        ttk.Button(buttons, text=_("Add folder..."), command=self._add_update, width=14).pack(fill="x")
+        ttk.Button(buttons, text=_("Remove"), command=self._remove_update, width=14).pack(fill="x", pady=(3, 0))
         ttk.Label(frame, text="scene_builder_cli.exe").grid(row=4, column=0, sticky="w", pady=(8, 0))
         ttk.Entry(frame, textvariable=self.sb_var).grid(row=4, column=1, sticky="ew", padx=(8, 0), pady=(8, 0))
-        ttk.Button(frame, text="Browse...", command=self._browse_sb).grid(row=4, column=2, padx=(8, 0), pady=(8, 0))
+        ttk.Button(frame, text=_("Browse..."), command=self._browse_sb).grid(row=4, column=2, padx=(8, 0), pady=(8, 0))
         try:
-            found = f"the bundled one: {scenebuilder.find()}"
+            found = _fmt("the bundled one: %(path)s", path=scenebuilder.find())
         except scenebuilder.SceneBuilderError:
-            found = "none found; converting needs it"
-        ttk.Label(frame, style="Muted.TLabel", text=f"Leave empty for {found}. Another one must be Scene Builder 3.1.2 or later.").grid(
+            found = _("none found; converting needs it")
+        ttk.Label(frame, style="Muted.TLabel",
+                  text=_fmt("Leave empty for %(what)s. Another one must be Scene Builder 3.1.2 or later.",
+                            what=found)).grid(
             row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
-        frame = ttk.LabelFrame(body, text="Armor keywords to give out", padding=8)
+        frame = ttk.LabelFrame(body, text=_("Armor keywords to give out"), padding=8)
         frame.grid(row=4, column=0, sticky="ew", pady=(10, 0))
         self.keywords = KeywordList(frame, self.app.armor)
         self.keywords.pack(fill="x")
-        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=_(
             "Only items without any keyword of that mod get them; what you or a KID file tagged stays as it is. "
             "Advanced Nudity Detection adds its keywords up: an outfit that gets one for the bottom but none for the top "
             "counts as topless. Keywords you picked for an item by right-click are written whatever is ticked here.")).pack(
             anchor="w", pady=(4, 0))
 
-        frame = ttk.LabelFrame(body, text="Output", padding=8)
+        frame = ttk.LabelFrame(body, text=_("Output"), padding=8)
         frame.grid(row=5, column=0, sticky="ew", pady=(10, 0))
         frame.columnconfigure(1, weight=1)
-        ttk.Label(frame, text="Folder").grid(row=0, column=0, sticky="w")
+        ttk.Label(frame, text=_("Folder")).grid(row=0, column=0, sticky="w")
         ttk.Entry(frame, textvariable=self.out_var).grid(row=0, column=1, sticky="ew", padx=8)
-        ttk.Button(frame, text="Browse...", command=self._browse_out).grid(row=0, column=2)
-        ttk.Checkbutton(frame, text="Also pack it into a .zip beside the folder", variable=self.zip_var).grid(
+        ttk.Button(frame, text=_("Browse..."), command=self._browse_out).grid(row=0, column=2)
+        ttk.Checkbutton(frame, text=_("Also pack it into a .zip beside the folder"), variable=self.zip_var).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
-            "Both pages write here, and a run replaces what its page wrote before. Installed in MO2, the default is the mod \"slsbPatcher Output\" "
-            "in MO2's mods folder, which MO2 lists once slsbPatcher closes.")).grid(
+        # The mod name is a real folder on disk, so it is filled in rather than translated.
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=_fmt(
+            "Both pages write here, and a run replaces what its page wrote before. Installed in MO2, the default is "
+            "the mod \"%(mod)s\" in MO2's mods folder, which MO2 lists once slsbPatcher closes.",
+            mod=install.OUTPUT_MOD)).grid(
             row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
-        ttk.Button(self.footer, text="Cancel", command=self.destroy, width=12).pack(side="right")
-        ttk.Button(self.footer, text="OK", command=self._ok, width=12).pack(side="right", padx=(0, 6))
+        frame = ttk.LabelFrame(body, text=_("Interface"), padding=8)
+        frame.grid(row=6, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(frame, text=_("Language")).grid(row=0, column=0, sticky="w")
+        self.language_box = ttk.Combobox(frame, textvariable=self.language_var, state="readonly", width=26,
+                                        values=[self._language_label(code) for code in i18n.available()])
+        self.language_box.grid(row=0, column=1, sticky="w", padx=(8, 0))
+        self.language_box.bind("<<ComboboxSelected>>", self._language_changed)
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left",
+                  text=_("Restart slsbPatcher for a new language to take effect.")).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        ttk.Button(self.footer, text=_("Cancel"), command=self.destroy, width=12).pack(side="right")
+        ttk.Button(self.footer, text=_("OK"), command=self._ok, width=12).pack(side="right", padx=(0, 6))
         self._fill()
 
     def _fill(self) -> None:
@@ -1219,9 +1384,11 @@ class OptionsDialog(tk.Toplevel):
 
     def _add_input(self) -> None:
         instance = install.mo2()
-        folder = filedialog.askdirectory(parent=self, title="An MO2 instance or profile folder, a Data folder, or a folder of SLAL packs",
-                                         initialdir=self._start_dir(instance.folder if instance else None,
-                                                                    self.inputs[-1].parent if self.inputs else None))
+        folder = filedialog.askdirectory(
+            parent=self,
+            title=_("An MO2 instance or profile folder, a Data folder, or a folder of SLAL packs"),
+            initialdir=self._start_dir(instance.folder if instance else None,
+                                       self.inputs[-1].parent if self.inputs else None))
         if folder:
             self.inputs.append(Path(folder))
             self._fill()
@@ -1246,22 +1413,26 @@ class OptionsDialog(tk.Toplevel):
                                self.inputs[-1] if self.inputs else None)
 
     def _add_log_file(self) -> None:
-        for file in filedialog.askopenfilenames(parent=self, title="SLATE action logs", filetypes=[("SLATE action log", "*.json")],
+        for file in filedialog.askopenfilenames(parent=self, title=_("SLATE action logs"),
+                                                filetypes=[(_("SLATE action log"), "*.json")],
                                                 initialdir=self._logs_dir()):
             if Path(file) not in self.logs:
                 self.logs.append(Path(file))
         self._fill()
 
     def _add_log_folder(self) -> None:
-        folder = filedialog.askdirectory(parent=self, title="A folder of SLATE action logs", initialdir=self._logs_dir())
+        folder = filedialog.askdirectory(parent=self, title=_("A folder of SLATE action logs"),
+                                         initialdir=self._logs_dir())
         if not folder:
             return
-        found, _ = engine.read_extra_logs([Path(folder)])
+        # not "found, _": that makes _ a local name, and the _() above would raise UnboundLocalError
+        found, _problems = engine.read_extra_logs([Path(folder)])
         for f in found:
             if f.path not in self.logs:
                 self.logs.append(f.path)
         if not found:
-            messagebox.showinfo("slsbPatcher", "That folder has no file with a slate.actionlog list.", parent=self)
+            messagebox.showinfo("slsbPatcher", _("That folder has no file with a slate.actionlog list."),
+                                parent=self)
         self._fill()
 
     def _remove_log(self) -> None:
@@ -1272,9 +1443,10 @@ class OptionsDialog(tk.Toplevel):
 
     def _add_update(self) -> None:
         instance = install.mo2()
-        folder = filedialog.askdirectory(parent=self, title="A folder of *.slsb.json from an earlier conversion",
-                                         initialdir=self._start_dir(self.update_dirs[-1] if self.update_dirs else None,
-                                                                    instance.mods if instance else None))
+        folder = filedialog.askdirectory(
+            parent=self, title=_("A folder of *.slsb.json from an earlier conversion"),
+            initialdir=self._start_dir(self.update_dirs[-1] if self.update_dirs else None,
+                                       instance.mods if instance else None))
         if folder:
             self.update_dirs.append(Path(folder))
             self._fill()
@@ -1286,17 +1458,19 @@ class OptionsDialog(tk.Toplevel):
             self._fill()
 
     def _browse_sb(self) -> None:
-        file = filedialog.askopenfilename(parent=self, title="scene_builder_cli.exe", filetypes=[("Program", "*.exe"), ("All", "*")],
-                                          initialdir=self._start_dir(Path(self.sb_var.get()).parent if self.sb_var.get() else None,
-                                                                     install.tool_folder()))
+        file = filedialog.askopenfilename(
+            parent=self, title="scene_builder_cli.exe",
+            filetypes=[(_("Program"), "*.exe"), (_("All"), "*")],
+            initialdir=self._start_dir(Path(self.sb_var.get()).parent if self.sb_var.get() else None,
+                                       install.tool_folder()))
         if file:
             self.sb_var.set(file)
 
     def _browse_out(self) -> None:
         current = Path(self.out_var.get().strip()) if self.out_var.get().strip() else None
-        folder = filedialog.askdirectory(parent=self, title="Output folder (replaced on every run)", mustexist=False,
-                                         initialdir=self._start_dir(current, current.parent if current else None,
-                                                                    install.default_out().parent))
+        folder = filedialog.askdirectory(
+            parent=self, title=_("Output folder (replaced on every run)"), mustexist=False,
+            initialdir=self._start_dir(current, current.parent if current else None, install.default_out().parent))
         if folder:
             self.out_var.set(folder)
 
@@ -1316,6 +1490,9 @@ class OptionsDialog(tk.Toplevel):
         app.armor.withheld = set(self.keywords.off)
         app.zip, app.author = self.zip_var.get(), self.author_var.get()
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
+        chosen = self._language_code()
+        if chosen and chosen != app.language:  # read back by i18n.resolve_language on the next start
+            app.settings["language"] = chosen
         app._remember()
         self.result = "scan" if rescan else ("preview" if changed else None)
         self.destroy()
@@ -1332,7 +1509,7 @@ class AnimationsDialog(tk.Toplevel):
         self.left = {convert.animation_key(n) for n in self.names if convert.left_out(n, app.skip_animations)}
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self._fill())
-        self.title(f"Animations of {item.winner.path.name}")
+        self.title(_fmt("Animations of %(name)s", name=item.winner.path.name))
         self.transient(app.root)
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -1343,16 +1520,16 @@ class AnimationsDialog(tk.Toplevel):
         body.rowconfigure(1, weight=1)
         top = ttk.Frame(body)
         top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
-        note = "Untick an animation to leave it out of the conversion: it gets no scene, no FNIS entry and no behavior."
+        note = _("Untick an animation to leave it out of the conversion: it gets no scene, no FNIS entry and no behavior.")
         if item.covered and item.winner.path.name.lower() not in app.reconvert:
-            note += ("\nThis pack already has a registry. Leaving any animation out re-converts it: a new registry "
-                     "replaces that one, keeping its pack hash and scene ids when its project is installed with it.")
+            note += _("\nThis pack already has a registry. Leaving any animation out re-converts it: a new registry "
+                      "replaces that one, keeping its pack hash and scene ids when its project is installed with it.")
         ttk.Label(top, text=note, style="Muted.TLabel", justify="left", wraplength=600).pack(anchor="w")
         search = ttk.Frame(top)
         search.pack(anchor="w", pady=(8, 0))
-        ttk.Entry(search, textvariable=self.search_var, width=40, font=UI).pack(side="left", ipady=2)
-        ttk.Label(search, text=" ⌕", font=("Segoe UI", 12)).pack(side="left")
-        self.tree = app._tree(body, (("tick", "", 34, False, "center"), ("name", "Animation", 480, True, "w")))
+        ttk.Entry(search, textvariable=self.search_var, width=40, font=app.ui).pack(side="left", ipady=2)
+        ttk.Label(search, text=" ⌕", font=(app.ui[0], 12)).pack(side="left")
+        self.tree = app._tree(body, (("tick", "", 34, False, "center"), ("name", _("Animation"), 480, True, "w")))
         c = app.colors
         self.tree.tag_configure("off", foreground=c["off"])
         self.tree.tag_configure("on", foreground=c["text"])
@@ -1363,10 +1540,12 @@ class AnimationsDialog(tk.Toplevel):
         footer.grid(row=1, column=0, sticky="ew")
         self.count = ttk.Label(footer, style="Muted.TLabel")
         self.count.pack(side="left")
-        ttk.Button(footer, text="Cancel", command=self.destroy, width=12).pack(side="right")
-        ttk.Button(footer, text="OK", command=self._ok, width=12).pack(side="right", padx=(0, 6))
-        ttk.Button(footer, text="Untick shown", command=lambda: self._set_shown(False), width=14).pack(side="right", padx=(0, 18))
-        ttk.Button(footer, text="Tick shown", command=lambda: self._set_shown(True), width=14).pack(side="right", padx=(0, 6))
+        ttk.Button(footer, text=_("Cancel"), command=self.destroy, width=12).pack(side="right")
+        ttk.Button(footer, text=_("OK"), command=self._ok, width=12).pack(side="right", padx=(0, 6))
+        ttk.Button(footer, text=_("Untick shown"), command=lambda: self._set_shown(False), width=14).pack(
+            side="right", padx=(0, 18))
+        ttk.Button(footer, text=_("Tick shown"), command=lambda: self._set_shown(True), width=14).pack(
+            side="right", padx=(0, 6))
         self._fill()
         self.minsize(520, 380)
         self.geometry(f"680x640+{app.root.winfo_rootx() + 80}+{max(app.root.winfo_rooty() + 40, 20)}")
@@ -1394,7 +1573,8 @@ class AnimationsDialog(tk.Toplevel):
         shown = {self._on(int(iid)) for iid in self.tree.get_children()}
         self.tree.heading("tick", text=MIXED if len(shown) > 1 else (UNCHECKED if shown == {False} else CHECKED))
         left = sum(not self._on(i) for i in range(len(self.names)))
-        self.count.configure(text=f"{len(self.names) - left} of {len(self.names)} converted, {left} left out")
+        self.count.configure(text=_fmt("%(done)d of %(total)d converted, %(left)d left out",
+                                       done=len(self.names) - left, total=len(self.names), left=left))
 
     def _click(self, event):
         if self.tree.identify_column(event.x) != "#1":
@@ -1437,9 +1617,15 @@ class AnimationsDialog(tk.Toplevel):
         self.destroy()
 
 
-def launch(inputs: list[Path] | None = None) -> int:
+def launch(inputs: list[Path] | None = None, language: str | None = None) -> int:
     if sys.stdout is None:  # a windowed exe has no console to print to
         sys.stdout = sys.stderr = open(os.devnull, "w")
+    # Before tk.Tk(): a widget takes its text when it is built, so the catalog has to be in
+    # place first. resolve_language() reads --lang, the setting and Windows itself.
+    try:
+        i18n.install_locale(i18n.resolve_language(language))
+    except Exception as error:  # a broken catalog must never keep the window shut
+        logging.getLogger(__name__).warning("no translations: %s", error)
     runlog.start("window")
     if os.name == "nt":
         try:
