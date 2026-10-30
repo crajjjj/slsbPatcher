@@ -816,6 +816,7 @@ class App:
                     else:
                         self._after_preview(outcome)
                 elif kind == "error":
+                    runlog.write([message[2]])  # the report pane is gone once the window closes
                     self._append_report(message[2])
                     self.status_var.set(f"Failed: {message[1]}")
                     messagebox.showerror("slsbPatcher", str(message[1]))

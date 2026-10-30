@@ -81,6 +81,7 @@ def main(argv=None, explorer: bool = False) -> int:
     try:
         outcome = engine.execute(options)
     except scenebuilder.SceneBuilderError as error:
+        runlog.write([str(error)])
         print(error)
         return 2
     runlog.write(outcome.report)

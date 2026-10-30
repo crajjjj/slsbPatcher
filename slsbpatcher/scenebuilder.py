@@ -1,6 +1,7 @@
 """Locates and runs SexLab Scene Builder's headless CLI (scene_builder_cli, Scene Builder 3)."""
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -8,6 +9,8 @@ import sys
 from pathlib import Path
 
 EXE = "scene_builder_cli.exe" if os.name == "nt" else "scene_builder_cli"
+
+log = logging.getLogger("slsbpatcher")
 
 
 class SceneBuilderError(RuntimeError):
@@ -44,9 +47,12 @@ def find(explicit: str | None = None) -> Path:
 
 def run(exe: Path, *args: str | Path) -> str:
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0  # no console flashing up over the window
+    # Logged before and after, so a log that stops mid-conversion shows which call never returned.
+    log.debug("scene_builder_cli %s", " ".join(map(str, args)))
     result = subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True,
                             encoding="utf-8", errors="replace", creationflags=flags)
     output = (result.stdout + result.stderr).strip()
+    log.debug("scene_builder_cli %s: exit code %d", args[0], result.returncode)
     if result.returncode != 0:
         raise SceneBuilderError(f"scene_builder_cli {args[0]} failed: {output}")
     return output
