@@ -8,10 +8,13 @@ SLP-Community contributors. The local changes are listed at the top of the file.
 
 ## SexLab Scene Builder
 
-`scene_builder_cli.exe` is built from SexLab Scene Builder,
+`scene_builder_cli.exe` is built from SexLab Scene Builder, BabyImpala's fork
+https://github.com/BabyImpala/SexLab-Scene-Builder of
 https://github.com/SLP-Community/SexLab-Scene-Builder (the `lib/SexLab-Scene-Builder`
-submodule; the release zip names the commit), by Scrab, I unpause and Miss Corruption, under
-the Apache License 2.0 (`licenses/SexLab-Scene-Builder-LICENSE.txt` in the release zip). Its
+submodule; the release zip names the commit), by Scrab, I unpause, Miss Corruption and
+BabyImpala, under the Apache License 2.0 (`licenses/SexLab-Scene-Builder-LICENSE.txt` in the
+release zip). `slsbpatcher/convert.py` ports its legacy offset rules (`package/slal/offsets.rs`)
+to Python. Its
 behavior generator packs Havok files with serde-hkx
 (https://github.com/SARDONYX-sard/serde-hkx, MIT OR Apache-2.0). The other Rust crates it is
 built with keep their own licenses (MIT and/or Apache-2.0).

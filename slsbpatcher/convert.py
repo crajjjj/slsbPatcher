@@ -7,10 +7,12 @@ unchanged). This module replaces its plumbing (`ConvertMain.do_convert_single`):
   never touch the installed pack;
 * Scene Builder 3's CLI does convert / build, and its own behavior generator replaces
   FNIS for Modders, hkxconv and the base game replica;
-* two things Scene Builder 3's `convert` does that the Scene Builder 2 exe the script
-  was written against did not are undone before the script edits the project, so the
-  script sees the input it expects (see `_as_scene_builder_2`);
-* scene AND stage ids of an earlier conversion are kept (the script keeps scene ids only).
+* what Scene Builder 3's `convert` does beyond reading the SLAL json is undone before
+  the script edits the project, so the script sees the input it was written for (see
+  `_as_scene_builder_2`);
+* scene AND stage ids of an earlier conversion are kept (the script keeps scene ids only);
+* two legacy SexLab offset rules the script lacks are applied after it (see
+  `_legacy_offsets`).
 """
 from __future__ import annotations
 
@@ -76,30 +78,8 @@ def _stage(job: Job, data: GameData, folder: Path) -> list[Path]:
     return staged
 
 
-def _as_scene_builder_2(temp_dir: Path) -> None:
-    """Undo what Scene Builder 3's `convert` adds over Scene Builder 2's.
-
-    SB3 marks a strap-on position futa and fills the scene-level tag list; SB2 did
-    neither, and slsb-convert.py decides futa (allow_flexible_futa, the futa flags) and
-    writes tags itself. SB3 also copies SLAL stage timers and sounds, but it accepts a
-    stage number as 1-based or 0-based, so a timer on stage 3 lands on stages 3 and 4;
-    SB2 copied neither, and the script sets the timers itself from the SLAL json. Offsets
-    are cleared as SB2 left them; the script sets every non-zero one again. The other
-    SB3 additions (open_mouth, silent, strap_on, schlong, add_cum) are project-json-only.
-    """
-    for path in temp_dir.glob("*.slsb.json"):
-        project = json.loads(path.read_text(encoding="utf-8"))
-        for scene in project.get("scenes", {}).values():
-            scene["tags"] = []
-            for position in scene.get("positions", []):
-                position.setdefault("sex", {})["futa"] = False
-            for stage in scene.get("stages", []):
-                extra = stage.setdefault("extra", {})
-                extra["fixed_len"] = 0.0
-                extra.pop("sound", None)
-                for position in stage.get("positions", []):
-                    position["offset"] = {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}
-        path.write_text(json.dumps(project, indent=2), encoding="utf-8")
+def _zero() -> dict:
+    return {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}
 
 
 def _first_event(stage: dict) -> str:
@@ -107,6 +87,158 @@ def _first_event(stage: dict) -> str:
         return stage["positions"][0]["event"][0]
     except (KeyError, IndexError, TypeError):
         return ""
+
+
+def _slal_animations(slal_json: Path) -> dict[tuple[str, str], dict]:
+    """A SLAL json's animations by (name, first event in lower case)."""
+    animations = {}
+    for animation in json.loads(slal_json.read_text(encoding="utf-8")).get("animations", []):
+        try:
+            first = str(animation["actors"][0]["stages"][0]["id"])
+        except (KeyError, IndexError, TypeError):
+            first = ""
+        animations.setdefault((str(animation.get("name", "")), first.lower()), animation)
+    return animations
+
+
+def _slal_tags(animation: dict) -> list[str]:
+    """SLAL tags as the raw import reads them: lower case, split on commas, trimmed."""
+    return [tag.strip() for tag in str(animation.get("tags") or "").lower().split(",") if tag.strip()]
+
+
+_FEMALE = ("female", "creaturefemale")
+
+
+def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
+    """Turn Scene Builder 3's `convert` output back into the plain SLAL import.
+
+    slsb-convert.py was written against the Scene Builder 2 exe, whose `convert` only read
+    the SLAL json; the script then makes every tag, futa, flag, furniture, anim object,
+    timer and offset decision itself. Scene Builder 3 runs its own port of those rules
+    inside `convert`, so they would apply twice, and it also:
+
+    * names each event after the .hkx it plays. The script finds anim objects by the SLAL
+      event and matches an earlier conversion's scene ids by it, so the SLAL id comes back;
+    * keeps the SLAL tags on the scene only, where the script reads them from each stage;
+    * applies a stage timer to two stages (it takes 1-based and 0-based stage numbers).
+
+    `slal_jsons` maps a json stem (lower case) to the staged SLAL json it came from: the
+    raw tags and actor types are read from there, since the import has changed them.
+    """
+    for path in temp_dir.glob("*.slsb.json"):
+        project = json.loads(path.read_text(encoding="utf-8"))
+        project.pop("anim_dir_name", None)  # pack_name already holds the folder the script chose
+        stem = path.name[:-len(".slsb.json")]
+        animations = _slal_animations(slal_jsons[stem.lower()])
+        for scene in project.get("scenes", {}).values():
+            stages = scene.get("stages", [])
+            for stage in stages:
+                extra = stage.setdefault("extra", {})
+                extra["fixed_len"] = 0.0
+                extra.pop("sound", None)
+                for position in stage.get("positions", []):
+                    event = position.pop("event_name", "")
+                    if event:
+                        position["event"] = [event]
+                    position.pop("foot_ik_disable", None)
+                    position["anim_obj"] = ""
+                    position["tags"] = []
+                    position["offset"] = _zero()
+            name = scene.get("name", "")
+            animation = animations.get((name, _first_event(stages[0]).lower() if stages else ""))
+            if animation is None:
+                raise ValueError(f"{stem}: scene {name!r} is not in its SLAL json")
+            tags = _slal_tags(animation)
+            for stage in stages:
+                stage["tags"] = list(tags)
+            scene["tags"] = []
+            scene["private"] = False
+            scene["furniture"] = {"furni_types": ["None"], "allow_bed": False, "offset": _zero()}
+            actors = animation.get("actors", [])
+            for n, position in enumerate(scene.get("positions", [])):
+                kind = str(actors[n].get("type", "male")).lower() if n < len(actors) else "male"
+                position["sex"] = {"male": kind not in _FEMALE, "female": kind in _FEMALE, "futa": False}
+                position.update(scale=1.0, submissive=False, vampire=False, dead=False)
+        path.write_text(json.dumps(project, indent=2), encoding="utf-8")
+
+
+# FurnitureMarkerSex marker origins relative to P+'s furniture anchor, from Scene Builder 3
+# (package/slal/offsets.rs, measured on FurnitureMarkerSex's marker*.nif meshes).
+_MARKERS = {
+    "counter": (0.0, -22.1, 0.0, 0.0), "table": (0.0, -22.9, 0.0, 0.0), "wall": (0.0, -28.5, 0.0, 0.0),
+    "alchemy": (0.0, -18.3, 0.0, 0.0), "enchanting": (0.0, -16.7, 0.0, 0.0),
+    "workbench": (0.0, -22.9, 0.0, 0.0), "bench": (0.0, 36.0, 0.0, 180.0), "throne": (0.0, 49.0, 0.0, 180.0),
+}
+# Checked in this order; chairs and beds have mixed conventions and get no offset.
+_MARKER_TAGS = [
+    (("counter",), "counter"), (("table",), "table"), (("wall", "wallbaseboard"), "wall"),
+    (("alchemywb",), "alchemy"), (("enchantingwb",), "enchanting"), (("workbench",), "workbench"),
+    (("throne", "throneriften", "thronenordic"), "throne"), (("bench", "benchcommon", "benchnoble4"), "bench"),
+    (("chair", "chairgeneric", "chairlowback", "chairbackless", "chairnoble", "bed", "doublebed"), None),
+]
+_MARKER_WORDS = [("counter", "counter"), ("alchemy", "alchemy"), ("enchant", "enchanting"),
+                 ("workbench", "workbench"), ("table", "table"), ("wall", "wall"), ("throne", "throne"),
+                 ("bench", "bench")]
+
+
+def _marker_offset(pack_name: str, scene_name: str, tags: list[str]) -> dict | None:
+    """Scene Builder 3's invisfurn_furniture_offset: the marker an InvisFurn scene was aligned to."""
+    tags_lower = {tag.lower() for tag in tags}
+    name = scene_name.lower()
+    if not (tags_lower & {"invisfurn", "invfurn", "invisible obj"} or "invis" in pack_name.lower() or "invis" in name):
+        return None
+    marker = next((m for names, m in _MARKER_TAGS if tags_lower.intersection(names)), "")
+    if marker == "":
+        marker = next((m for word, m in _MARKER_WORDS if word in name), None)
+    if marker is None:
+        return None
+    return dict(zip("xyzr", _MARKERS[marker]))
+
+
+def _center_adjust(positions: list[dict]) -> bool:
+    """Legacy SexLab's sslBaseAnimation.CalcCenterAdjuster, baked into the forward offsets."""
+    if len(positions) <= 1:
+        return False
+    adjuster = 0.0
+    for position in reversed(positions):  # the first strictly largest |forward|, counting down
+        forward = position["offset"]["y"]
+        if abs(forward) > abs(adjuster):
+            adjuster = forward
+    shift = adjuster * -0.5
+    if shift == 0:
+        return False
+    for position in positions:
+        position["offset"]["y"] += shift
+    return True
+
+
+def _legacy_offsets(edited_dir: Path) -> tuple[int, int]:
+    """Apply two legacy SexLab offset rules that slsb-convert.py leaves out.
+
+    * Legacy SexLab moves every actor of a multi-actor stage by minus half the largest
+      forward offset (CalcCenterAdjuster); SLAL authors placed their actors with that in
+      effect, and P+ uses offsets as they are (its CalcCenterAdjuster returns 0).
+    * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, whose origin sits off
+      the surface P+ anchors furniture scenes on; the scene's furniture offset makes up the
+      difference. Only for a scene the script made a furniture scene.
+
+    Scene Builder 3's own SLAL import applies both. Returns (stages, InvisFurn scenes) moved.
+    """
+    stages_moved = scenes_moved = 0
+    for path in edited_dir.glob("*.slsb.json"):
+        project = json.loads(path.read_text(encoding="utf-8"))
+        for scene in project.get("scenes", {}).values():
+            stages = scene.get("stages", [])
+            stages_moved += sum(_center_adjust(stage.get("positions", [])) for stage in stages)
+            furniture = scene.get("furniture", {})
+            if furniture.get("furni_types", ["None"]) in ([], ["None"]) or not stages:
+                continue
+            marker = _marker_offset(project.get("pack_name", ""), scene.get("name", ""), stages[0].get("tags", []))
+            if marker and furniture.get("offset", _zero()) == _zero():
+                furniture["offset"] = marker
+                scenes_moved += 1
+        path.write_text(json.dumps(project, indent=2), encoding="utf-8")
+    return stages_moved, scenes_moved
 
 
 def _keep_stage_ids(edited_dir: Path, previous: dict[str, dict]) -> int:
@@ -208,11 +340,15 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
             sc.Editors.fix_slal_jsons(module)
             for path in staged:
                 scenebuilder.run(exe, "convert", "--in", path, "--out", temp_dir)
-            _as_scene_builder_2(temp_dir)
+            _as_scene_builder_2(temp_dir, {path.stem.lower(): path for path in staged})
             sc.PackageProcessor.edit_slsb_json()
             kept = _keep_stage_ids(temp_dir / "edited", previous)
             if kept:
                 log.info("  kept %d stage ids of the earlier conversion", kept)
+            centered, on_markers = _legacy_offsets(temp_dir / "edited")
+            if centered or on_markers:
+                log.info("  legacy offsets: %d stages centered, %d InvisFurn scenes moved to their marker",
+                         centered, on_markers)
 
             registry = module_out / "SKSE" / "SexLab" / "Registry"
             module_out.mkdir(parents=True, exist_ok=True)

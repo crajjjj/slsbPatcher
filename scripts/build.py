@@ -66,6 +66,8 @@ def build_exes() -> list[Path]:
 def package(exes: list[Path], cli: Path) -> Path:
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=SCENE_BUILDER,
                             capture_output=True, text=True).stdout.strip()
+    url = subprocess.run(["git", "config", "-f", ".gitmodules", "submodule.lib/SexLab-Scene-Builder.url"], cwd=ROOT,
+                         capture_output=True, text=True).stdout.strip().removesuffix(".git")
     release = ROOT / "Release"
     release.mkdir(exist_ok=True)
     archive = release / f"slsbPatcher-{__version__}.zip"
@@ -78,7 +80,7 @@ def package(exes: list[Path], cli: Path) -> Path:
         zf.write(ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md")
         zf.write(SCENE_BUILDER / "LICENSE", "licenses/SexLab-Scene-Builder-LICENSE.txt")
         zf.writestr("licenses/SexLab-Scene-Builder-COMMIT.txt",
-                    f"scene_builder_cli.exe was built from https://github.com/SLP-Community/SexLab-Scene-Builder at {commit}\n")
+                    f"scene_builder_cli.exe was built from {url} at {commit}\n")
     return archive
 
 

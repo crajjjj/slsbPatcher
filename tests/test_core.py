@@ -127,6 +127,20 @@ class PatchTests(unittest.TestCase):
         self.assertEqual(project["scenes"]["scene001"]["stages"][0]["tags"], ["Billyy", "legup"])
         self.assertIn("\r\n", patcher.dump_project(project))
 
+    def test_project_mirror_scene_tags(self):
+        """Scene Builder 3 writes scene-wide tags into every stage, so they are stage tags here."""
+        def project():
+            return {"scenes": {"scene001": {"id": "scene001", "name": "Billyy Doggy", "tags": ["Billyy", "Rough"],
+                                            "stages": [{"tags": ["rough", "1fv"]}, {"tags": []}]}}}
+        unchanged = project()
+        self.assertFalse(patcher.patch_project(unchanged, ops("AddTag,Billyy Doggy,billyy")))
+        self.assertEqual(unchanged, project())
+        removed = project()
+        self.assertTrue(patcher.patch_project(removed, ops("RemoveTag,Billyy Doggy,rough")))
+        scene = removed["scenes"]["scene001"]
+        self.assertEqual(scene["tags"], [])
+        self.assertEqual([stage["tags"] for stage in scene["stages"]], [["Billyy", "1fv"], ["Billyy"]])
+
 
 class ConvertHelperTests(unittest.TestCase):
     def test_slr_stem(self):
@@ -157,6 +171,75 @@ class ConvertHelperTests(unittest.TestCase):
             self.assertEqual([s["id"] for s in kept["stages"]], ["old00001", "old00002"])
             self.assertEqual(kept["root"], "old00001")
             self.assertEqual(kept["graph"]["old00001"]["dest"], ["old00002"])
+
+    def test_as_scene_builder_2(self):
+        """Scene Builder 3's enriched import goes back to the plain SLAL read."""
+        slal = {"name": "P", "animations": [{"name": "S", "tags": "Billyy, Rough,,Leg Up ", "actors": [
+            {"type": "Female", "stages": [{"id": "P_S_A1_S1"}]},
+            {"type": "CreatureMale", "stages": [{"id": "P_S_A2_S1"}]}]}]}
+        offset = {"x": 1.0, "y": 5.0, "z": 0.0, "r": 0.0}
+        stage = {"id": "st000001", "name": "S_S1", "tags": [], "extra": {"fixed_len": 9000.0, "nav_text": "", "sound": "Sucking"},
+                 "positions": [{"event": ["S_A1_S1"], "event_name": "P_S_A1_S1", "anim_obj": "AOx", "offset": dict(offset),
+                                "tags": ["pVaginal"], "foot_ik_disable": True},
+                               {"event": ["S_A2_S1"], "event_name": "P_S_A2_S1", "anim_obj": "", "offset": dict(offset),
+                                "tags": [], "foot_ik_disable": False}]}
+        scene = {"id": "sc000001", "name": "S", "stages": [stage], "tags": ["billyy", "Dominant"], "private": True,
+                 "furniture": {"furni_types": ["Table"], "allow_bed": True, "offset": dict(offset)},
+                 "positions": [{"sex": {"male": False, "female": True, "futa": True}, "race": "Human", "scale": 1.1,
+                                "submissive": True, "vampire": False, "dead": True, "add_cum": 0},
+                               {"sex": {"male": True, "female": True, "futa": False}, "race": "Wolf", "scale": 1.0,
+                                "submissive": False, "vampire": False, "dead": False, "add_cum": 0}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            json_path = Path(tmp, "P.json")
+            json_path.write_text(json.dumps(slal))
+            project_path = Path(tmp, "out", "P.slsb.json")
+            project_path.parent.mkdir()
+            project_path.write_text(json.dumps({"pack_name": "P", "anim_dir_name": "P", "scenes": {"sc000001": scene}}))
+            convert._as_scene_builder_2(project_path.parent, {"p": json_path})
+            project = json.loads(project_path.read_text())
+        self.assertNotIn("anim_dir_name", project)
+        out = project["scenes"]["sc000001"]
+        positions = out["stages"][0]["positions"]
+        self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"]])
+        self.assertEqual(positions[0], {"event": ["P_S_A1_S1"], "anim_obj": "", "tags": [],
+                                        "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}})
+        self.assertEqual(out["stages"][0]["tags"], ["billyy", "rough", "leg up"])
+        self.assertEqual(out["stages"][0]["extra"], {"fixed_len": 0.0, "nav_text": ""})
+        self.assertEqual((out["tags"], out["private"]), ([], False))
+        self.assertEqual(out["furniture"]["furni_types"], ["None"])
+        self.assertEqual([p["sex"] for p in out["positions"]], [{"male": False, "female": True, "futa": False},
+                                                                {"male": True, "female": False, "futa": False}])
+        self.assertEqual((out["positions"][0]["scale"], out["positions"][0]["submissive"], out["positions"][0]["dead"]),
+                         (1.0, False, False))
+        self.assertEqual(out["positions"][1]["race"], "Wolf")
+
+    def test_center_adjust(self):
+        def stage(*forward):
+            return [{"offset": {"x": 0.0, "y": y, "z": 0.0, "r": 0.0}} for y in forward]
+        positions = stage(0.0, 10.0)
+        self.assertTrue(convert._center_adjust(positions))
+        self.assertEqual([p["offset"]["y"] for p in positions], [-5.0, 5.0])
+        positions = stage(-8.0, 8.0)  # equal sizes: the last actor's counts, as SexLab walks backwards
+        convert._center_adjust(positions)
+        self.assertEqual([p["offset"]["y"] for p in positions], [-12.0, 4.0])
+        positions = stage(-4.0, 0.0, 2.0)
+        convert._center_adjust(positions)
+        self.assertEqual([p["offset"]["y"] for p in positions], [-2.0, 2.0, 4.0])
+        self.assertFalse(convert._center_adjust(stage(20.0)))  # solo stages are left alone
+        positions = stage(2.0, 4.0)
+        convert._center_adjust(positions)
+        self.assertEqual(str(positions[0]["offset"]["y"]), "0.0")
+        self.assertFalse(convert._center_adjust(stage(0.0, 0.0)))
+
+    def test_marker_offset(self):
+        self.assertIsNone(convert._marker_offset("Billyy_Human", "Table Sex", ["table"]))  # not InvisFurn
+        self.assertEqual(convert._marker_offset("P", "S", ["invisfurn", "counter", "table"]),
+                         {"x": 0.0, "y": -22.1, "z": 0.0, "r": 0.0})
+        self.assertEqual(convert._marker_offset("Billyy_HumanFurnitureInvis", "Bench Sit", []),
+                         {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
+        self.assertIsNone(convert._marker_offset("P", "Table Sex", ["invisfurn", "chair"]))  # chair tag wins
+        self.assertEqual(convert._marker_offset("P", "Wall Fuck", ["invisfurn"])["y"], -28.5)
+        self.assertIsNone(convert._marker_offset("P", "Bed Sex", ["invisfurn"]))
 
 
 class EngineTests(unittest.TestCase):

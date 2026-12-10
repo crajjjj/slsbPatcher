@@ -391,7 +391,7 @@ class App:
                 "Patches SexLab P+ scene registries with SLATE action logs and converts SLAL packs that\n"
                 "have no conversion yet. GPL-3.0.\n\n"
                 "Built on slsb-convert.py (SLP-Community, GPL-3.0), the patch rules of SLATE NG (GPL-3.0)\n"
-                "and SexLab Scene Builder (Scrab, I unpause, Miss Corruption; Apache-2.0).\n\n"
+                "and SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0).\n\n"
                 f"{install.describe() or 'Not installed in an MO2 instance.'}\n\n"
                 f"Settings: {install.settings_path()}\nLog: {runlog.path()}")
         ttk.Label(win, text=text, justify="left", wraplength=640).pack(padx=20, pady=(16, 10))

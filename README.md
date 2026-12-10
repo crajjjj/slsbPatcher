@@ -224,6 +224,13 @@ running the dev environment:
 * With an earlier conversion (installed, or given with `--update`), stage ids are kept as well
   as scene ids, so per-stage settings saved in P+ survive.
 * Any json with a `slate.actionlog` list is an action log, whatever its file name.
+* Two offset rules of legacy SexLab that the script leaves out are applied, as Scene Builder 3's
+  own SLAL import does. In a stage with two or more actors, legacy SexLab shifted every actor
+  by half the largest forward offset the other way, centering the group, and pack authors
+  placed their actors with that in effect; P+ uses offsets as they are, so the shift is written
+  into the offsets. An InvisFurn scene the
+  script makes a furniture scene was aligned to a FurnitureMarkerSex marker, which sits off the
+  furniture surface P+ anchors on; its furniture offset makes up the difference.
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
@@ -270,7 +277,7 @@ slsbPatcher is GPL-3.0. It contains:
 * `slsb-convert.py` by the SLP-Community contributors (GPL-3.0), in `slsbpatcher/vendor`, with the
   local changes listed at the top of the file;
 * the patch rules of SLATE NG (GPL-3.0);
-* `scene_builder_cli.exe`, built from SexLab Scene Builder by Scrab, I unpause and Miss Corruption
-  (Apache-2.0).
+* `scene_builder_cli.exe`, built from SexLab Scene Builder by Scrab, I unpause, Miss Corruption and
+  BabyImpala (Apache-2.0), from BabyImpala's fork.
 
 See `THIRD_PARTY_NOTICES.md`.

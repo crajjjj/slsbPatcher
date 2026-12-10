@@ -77,21 +77,40 @@ def patch_slr(data: bytes, ops_by_scene: dict[str, list[PatchOp]]) -> tuple[byte
     return (slr.build_slr(data, parsed, edited) if changed else data), applied
 
 
+def _with_scene_tags(scene_tags: list[str], stage_tags: list[str]) -> list[str]:
+    """A stage's tags as Scene Builder writes them to the registry: the scene's first."""
+    if not scene_tags:
+        return list(stage_tags)
+    merged = []
+    for tag in [*scene_tags, *stage_tags]:
+        if all(normalize_tag(tag) != normalize_tag(seen) for seen in merged):
+            merged.append(tag)
+    return merged
+
+
 def patch_project(project: dict, ops_by_scene: dict[str, list[PatchOp]]) -> bool:
-    """Mirror the same edits into a Scene Builder project (.slsb.json); True when it changed."""
+    """Mirror the same edits into a Scene Builder project (.slsb.json); True when it changed.
+
+    A project made in Scene Builder 3 can hold scene-wide tags, which its build writes into
+    every stage of the registry. They count as every stage's tags here too, and a scene whose
+    tags change gets them moved onto its stages, so a rebuild gives the patched registry.
+    """
     changed = False
     for scene in project.get("scenes", {}).values():
         key = lower(trim(scene.get("name", "")))
         stages = scene.get("stages", [])
         if key not in ops_by_scene or not stages:
             continue
-        tags = [list(stage.get("tags", [])) for stage in stages]
+        scene_tags = list(scene.get("tags") or [])
+        tags = [_with_scene_tags(scene_tags, stage.get("tags", [])) for stage in stages]
         before = [list(t) for t in tags]
         _apply_to_stages(scene.get("name", ""), tags, ops_by_scene[key], Applied())
         if tags != before:
             changed = True
             for stage, new in zip(stages, tags):
                 stage["tags"] = new
+            if scene_tags:
+                scene["tags"] = []
     return changed
 
 
