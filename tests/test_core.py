@@ -241,6 +241,39 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual(convert._marker_offset("P", "Wall Fuck", ["invisfurn"])["y"], -28.5)
         self.assertIsNone(convert._marker_offset("P", "Bed Sex", ["invisfurn"]))
 
+    def test_furniture_types(self):
+        self.assertIsNone(convert._furniture_types("Billyy_Human", "Bench Sit", []))  # not InvisFurn
+        self.assertEqual(convert._furniture_types("P", "S", ["invisfurn", "counter", "table"]), ["TableCounter"])
+        self.assertEqual(convert._furniture_types("Billyy_HumanFurnitureInvis", "Bench Sit", []),
+                         ["Bench", "BenchNoble"])
+        self.assertEqual(convert._furniture_types("P", "Workbench Fun", ["invisfurn"]), ["CraftWorkbench"])
+        self.assertEqual(convert._furniture_types("P", "Sit (Invisible)", ["Throne"]),
+                         ["Throne", "ThroneRiften", "ThroneNordic"])
+        self.assertIn("Throne", convert._furniture_types("P", "S", ["invisfurn", "chair"]))
+        self.assertIsNone(convert._furniture_types("P", "Standing", ["invisfurn"]))
+
+    def test_legacy_offsets_place_invisfurn_scenes(self):
+        def scene(name, tags, types):
+            positions = [{"offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}]
+            return {"name": name, "stages": [{"tags": tags, "positions": positions}],
+                    "furniture": {"furni_types": types, "allow_bed": False,
+                                  "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}}
+        project = {"pack_name": "P", "scenes": {
+            "a": scene("Bench Sit", ["invisfurn"], ["None"]),      # the script left it on the floor
+            "b": scene("Table Sex", ["invisfurn"], ["Table"]),     # the script's choice stays
+            "c": scene("Bench Sit", [], ["None"]),                 # not InvisFurn
+        }}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "P.slsb.json"
+            path.write_text(json.dumps(project), encoding="utf-8")
+            self.assertEqual(convert._legacy_offsets(Path(tmp)), (0, 1, 2))
+            out = json.loads(path.read_text(encoding="utf-8"))["scenes"]
+        self.assertEqual(out["a"]["furniture"]["furni_types"], ["Bench", "BenchNoble"])
+        self.assertEqual(out["a"]["furniture"]["offset"], {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
+        self.assertEqual(out["b"]["furniture"]["furni_types"], ["Table"])
+        self.assertEqual(out["b"]["furniture"]["offset"]["y"], -22.9)
+        self.assertEqual(out["c"]["furniture"]["furni_types"], ["None"])
+
 
 class EngineTests(unittest.TestCase):
     def test_patch_run_and_summary(self):

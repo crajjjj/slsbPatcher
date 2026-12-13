@@ -13,7 +13,7 @@ https://github.com/BabyImpala/SexLab-Scene-Builder of
 https://github.com/SLP-Community/SexLab-Scene-Builder (the `lib/SexLab-Scene-Builder`
 submodule; the release zip names the commit), by Scrab, I unpause, Miss Corruption and
 BabyImpala, under the Apache License 2.0 (`licenses/SexLab-Scene-Builder-LICENSE.txt` in the
-release zip). `slsbpatcher/convert.py` ports its legacy offset rules (`package/slal/offsets.rs`)
+release zip). `slsbpatcher/convert.py` ports its legacy placement rules (`package/slal/offsets.rs`)
 to Python. Its
 behavior generator packs Havok files with serde-hkx
 (https://github.com/SARDONYX-sard/serde-hkx, MIT OR Apache-2.0). The other Rust crates it is

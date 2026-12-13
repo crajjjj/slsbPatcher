@@ -224,13 +224,16 @@ running the dev environment:
 * With an earlier conversion (installed, or given with `--update`), stage ids are kept as well
   as scene ids, so per-stage settings saved in P+ survive.
 * Any json with a `slate.actionlog` list is an action log, whatever its file name.
-* Two offset rules of legacy SexLab that the script leaves out are applied, as Scene Builder 3's
-  own SLAL import does. In a stage with two or more actors, legacy SexLab shifted every actor
-  by half the largest forward offset the other way, centering the group, and pack authors
-  placed their actors with that in effect; P+ uses offsets as they are, so the shift is written
-  into the offsets. An InvisFurn scene the
-  script makes a furniture scene was aligned to a FurnitureMarkerSex marker, which sits off the
-  furniture surface P+ anchors on; its furniture offset makes up the difference.
+* Three placement rules the script leaves out are applied, as Scene Builder 3's own SLAL import
+  does:
+  * In a stage with two or more actors, legacy SexLab shifted every actor by half the largest
+    forward offset the other way, centering the group, and pack authors placed their actors
+    with that in effect; P+ uses offsets as they are, so the shift is written into the offsets.
+  * An InvisFurn scene the script leaves on the floor gets the furniture its FurnitureMarkerSex
+    tag or name points at. The script reads only bed, chair, wall, table and counter, and only
+    from the scene name, so it missed benches, thrones and crafting stations.
+  * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, which sits off the furniture
+    surface P+ anchors on; its furniture offset makes up the difference.
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
