@@ -233,7 +233,8 @@ running the dev environment:
     tag or name points at. The script reads only bed, chair, wall, table and counter, and only
     from the scene name, so it missed benches, thrones and crafting stations.
   * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, which sits off the furniture
-    surface P+ anchors on; its furniture offset makes up the difference.
+    surface P+ anchors on; its furniture offset makes up the difference, for the furniture the
+    scene ends up on (chairs and beds need none).
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.

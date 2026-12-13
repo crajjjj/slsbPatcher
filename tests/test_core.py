@@ -231,48 +231,63 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual(str(positions[0]["offset"]["y"]), "0.0")
         self.assertFalse(convert._center_adjust(stage(0.0, 0.0)))
 
-    def test_marker_offset(self):
-        self.assertIsNone(convert._marker_offset("Billyy_Human", "Table Sex", ["table"]))  # not InvisFurn
-        self.assertEqual(convert._marker_offset("P", "S", ["invisfurn", "counter", "table"]),
-                         {"x": 0.0, "y": -22.1, "z": 0.0, "r": 0.0})
-        self.assertEqual(convert._marker_offset("Billyy_HumanFurnitureInvis", "Bench Sit", []),
-                         {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
-        self.assertIsNone(convert._marker_offset("P", "Table Sex", ["invisfurn", "chair"]))  # chair tag wins
-        self.assertEqual(convert._marker_offset("P", "Wall Fuck", ["invisfurn"])["y"], -28.5)
-        self.assertIsNone(convert._marker_offset("P", "Bed Sex", ["invisfurn"]))
+    def test_scene_builder_stem(self):
+        self.assertEqual(convert._scene_builder_stem(Path("Pack.json")), "Pack")
+        self.assertEqual(convert._scene_builder_stem(Path("Pack.v2.json")), "Pack")  # what its convert writes
+        self.assertEqual(convert._scene_builder_stem(Path("A.b.c.json")), "A.b")
 
-    def test_furniture_types(self):
-        self.assertIsNone(convert._furniture_types("Billyy_Human", "Bench Sit", []))  # not InvisFurn
-        self.assertEqual(convert._furniture_types("P", "S", ["invisfurn", "counter", "table"]), ["TableCounter"])
-        self.assertEqual(convert._furniture_types("Billyy_HumanFurnitureInvis", "Bench Sit", []),
-                         ["Bench", "BenchNoble"])
-        self.assertEqual(convert._furniture_types("P", "Workbench Fun", ["invisfurn"]), ["CraftWorkbench"])
-        self.assertEqual(convert._furniture_types("P", "Sit (Invisible)", ["Throne"]),
-                         ["Throne", "ThroneRiften", "ThroneNordic"])
-        self.assertIn("Throne", convert._furniture_types("P", "S", ["invisfurn", "chair"]))
-        self.assertIsNone(convert._furniture_types("P", "Standing", ["invisfurn"]))
+    def test_invisfurn_and_furniture_types(self):
+        self.assertFalse(convert._is_invisfurn(("Billyy_Human",), "Inverted Bench Ride", ["bench"]))
+        self.assertTrue(convert._is_invisfurn(("Billyy_HumanFurnitureInvis",), "Bench Sit", []))
+        self.assertTrue(convert._is_invisfurn(("P",), "S", ["InvFurn"]))
+        self.assertEqual(convert._furniture_types("S", ["counter", "table"]), ["TableCounter"])  # tags first
+        self.assertEqual(convert._furniture_types("Bench Sit", []), ["Bench", "BenchNoble"])
+        self.assertEqual(convert._furniture_types("Workbench Fun", []), ["CraftWorkbench"])
+        self.assertEqual(convert._furniture_types("Sit", ["throne"]), ["Throne", "ThroneRiften", "ThroneNordic"])
+        self.assertIn("Throne", convert._furniture_types("S", ["chair"]))
+        self.assertIsNone(convert._furniture_types("Standing", []))
+
+    def test_marker_offset_follows_the_furniture(self):
+        self.assertEqual(convert._marker_offset(["TableCounter"]), {"x": 0.0, "y": -22.1, "z": 0.0, "r": 0.0})
+        self.assertEqual(convert._marker_offset(["Bench", "BenchNoble"]), {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
+        self.assertEqual(convert._marker_offset(["Wall", "Railing"])["y"], -28.5)
+        self.assertIsNone(convert._marker_offset(convert._CHAIRS))  # chairs (thrones among them): none
+        self.assertIsNone(convert._marker_offset(["BedRoll", "BedDouble", "BedSingle"]))
+        self.assertIsNone(convert._marker_offset(["None"]))
 
     def test_legacy_offsets_place_invisfurn_scenes(self):
+        def animation(name, tags):
+            return {"name": name, "tags": tags, "actors": [{"type": "Female", "stages": [{"id": f"{name}_A1_S1"}]}]}
+
         def scene(name, tags, types):
-            positions = [{"offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}]
+            positions = [{"event": [f"{name}_A1_S1"], "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}]
             return {"name": name, "stages": [{"tags": tags, "positions": positions}],
                     "furniture": {"furni_types": types, "allow_bed": False,
                                   "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}}
+        slal = {"name": "P", "animations": [
+            animation("Bench Sit", "Invisfurn"), animation("Table Sex", "InvFurn"),
+            animation("Chair Fun", "Invisfurn,Bench"), animation("Inverted Bench", "Sex"),
+        ]}
         project = {"pack_name": "P", "scenes": {
-            "a": scene("Bench Sit", ["invisfurn"], ["None"]),      # the script left it on the floor
-            "b": scene("Table Sex", ["invisfurn"], ["Table"]),     # the script's choice stays
-            "c": scene("Bench Sit", [], ["None"]),                 # not InvisFurn
+            "a": scene("Bench Sit", ["invisfurn"], ["None"]),         # the script left it on the floor
+            "b": scene("Table Sex", ["invisfurn"], ["Table"]),        # the script's choice stays
+            "c": scene("Chair Fun", ["invisfurn", "bench"], convert._CHAIRS),  # chair: no bench marker
+            "d": scene("Inverted Bench", ["invisfurn"], ["None"]),    # the script's "inv" guess: not InvisFurn
         }}
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "P.slsb.json"
+            slal_path = Path(tmp) / "P.json"
+            slal_path.write_text(json.dumps(slal), encoding="utf-8")
+            (Path(tmp) / "edited").mkdir()
+            path = Path(tmp) / "edited" / "P.slsb.json"
             path.write_text(json.dumps(project), encoding="utf-8")
-            self.assertEqual(convert._legacy_offsets(Path(tmp)), (0, 1, 2))
+            self.assertEqual(convert._legacy_offsets(path.parent, {"p": slal_path}), (0, 1, 2))
             out = json.loads(path.read_text(encoding="utf-8"))["scenes"]
         self.assertEqual(out["a"]["furniture"]["furni_types"], ["Bench", "BenchNoble"])
         self.assertEqual(out["a"]["furniture"]["offset"], {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
         self.assertEqual(out["b"]["furniture"]["furni_types"], ["Table"])
         self.assertEqual(out["b"]["furniture"]["offset"]["y"], -22.9)
-        self.assertEqual(out["c"]["furniture"]["furni_types"], ["None"])
+        self.assertEqual(out["c"]["furniture"]["offset"]["y"], 0.0)
+        self.assertEqual(out["d"]["furniture"]["furni_types"], ["None"])
 
 
 class EngineTests(unittest.TestCase):

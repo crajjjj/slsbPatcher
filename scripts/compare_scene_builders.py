@@ -38,11 +38,11 @@ def stage(pack: Path, module: Path) -> list[Path]:
 
 
 def canon(project: dict) -> tuple[dict, dict]:
-    """The project without ids, and its scenes by (name, first event)."""
+    """The project without ids, and its scenes by (name, first event), several if they share one."""
     scenes = {}
     for scene in project.pop("scenes", {}).values():
         index = {st["id"]: i for i, st in enumerate(scene.get("stages", []))}
-        graph = {index.get(k): sorted(index.get(d) for d in node.get("dest", []))
+        graph = {index.get(k, -1): sorted(index.get(d, -1) for d in node.get("dest", []))  # -1: no such stage
                  for k, node in scene.pop("graph", {}).items()}
         scene["root"] = index.get(scene.get("root"))
         scene.pop("id", None)
@@ -51,7 +51,7 @@ def canon(project: dict) -> tuple[dict, dict]:
             st.pop("id", None)
             st.pop("name", None)
         first = convert._first_event(scene["stages"][0]).lower() if scene.get("stages") else ""
-        scenes[(scene.get("name"), first)] = scene
+        scenes.setdefault((scene.get("name"), first), []).append(scene)
     project.pop("prefix_hash", None)
     return project, scenes
 
@@ -87,7 +87,7 @@ def main() -> int:
         sc.StoredData.reset_stored_data()
         sc.ConvertUtils.execute_slal_parsers(module)
         sc.Editors.fix_slal_jsons(module)
-        by_stem = {path.stem.lower(): path for path in jsons}
+        by_stem = {convert._scene_builder_stem(path).lower(): path for path in jsons}
         results = {}
         for side, cli in (("old", old_cli), ("new", new_cli)):
             out = work / side / pack.name
@@ -108,11 +108,13 @@ def main() -> int:
             new, new_scenes = canon(results["new"][name])
             walk(old, new, "project", diffs, examples)
             for key in set(old_scenes) | set(new_scenes):
-                if key in old_scenes and key in new_scenes:
-                    walk(old_scenes[key], new_scenes[key], "scene", diffs, examples)
-                else:
+                olds, news = old_scenes.get(key, []), new_scenes.get(key, [])
+                if len(olds) != len(news):
                     diffs["scene missing on one side"] += 1
-                    examples["scene missing on one side"].append((name, key))
+                    examples["scene missing on one side"].append((name, key, len(olds), len(news)))
+                    continue
+                for old_scene, new_scene in zip(olds, news):
+                    walk(old_scene, new_scene, "scene", diffs, examples)
         print(f"{pack.name}: {len(jsons)} json")
     print(f"{count} projects compared")
     for where, n in sorted(diffs.items(), key=lambda item: -item[1]):
