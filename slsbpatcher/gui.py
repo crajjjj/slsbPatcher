@@ -140,6 +140,7 @@ class App:
         self.out = s.get("out", str(install.default_out()))
         self.zip = bool(s.get("zip", False))
         self.patch = bool(s.get("patch", True))
+        self.placement = bool(s.get("placement", True))
         self.convert = bool(s.get("convert", True))
         self.official = bool(s.get("official_tags", False))
         self.stricter_futa = bool(s.get("stricter_futa", False))
@@ -539,7 +540,8 @@ class App:
         if o is not None:
             patched = next((p for p in o.patched if p.rel == rel), None)
             if patched:
-                return f"patched: +{patched.added} -{patched.removed} in {_count(len(patched.scenes), 'scene')}", "on"
+                placed = f", {_count(len(patched.placed), 'scene')} placed" if patched.placed else ""
+                return f"patched: +{patched.added} -{patched.removed} in {_count(len(patched.scenes), 'scene')}{placed}", "on"
             if rel in o.left_alone_registries:
                 return "left alone", "off"
             return "up to date", "on"
@@ -676,8 +678,12 @@ class App:
                                        values=(sum(p.added for p in items), sum(p.removed for p in items),
                                                _count(len(items), "registry", "registries")))
                 for p in items:
-                    detail = _count(len(p.scenes), "scene") + (", and its project" if p.project_rel else "")
+                    detail = _count(len(p.scenes), "scene") + (f", {len(p.placed)} placed" if p.placed else "")                         + (", and its project" if p.project_rel else "")
                     reg = tree.insert(mod_node, "end", text=p.rel.rsplit("/", 1)[-1], values=(p.added, p.removed, detail))
+                    if p.placed:
+                        node = tree.insert(reg, "end", text="Placed as legacy SexLab did", values=("", "", _count(len(p.placed), "scene")))
+                        for scene in p.placed:
+                            tree.insert(node, "end", text=scene.name, values=("", "", scene.what()))
                     by_scene: dict[str, list] = {}
                     for change in p.changes:
                         by_scene.setdefault(change.scene, []).append(change)
@@ -738,7 +744,8 @@ class App:
     def _options_for(self, dry_run: bool) -> engine.Options:
         return engine.Options(
             inputs=list(self.inputs), out=Path(self.out), logs=list(self.extra_logs), skip_logs=sorted(self.skip_logs),
-            official_tags=self.official, patch=self.patch, convert=self.convert, reconvert=sorted(self.reconvert),
+            official_tags=self.official, patch=self.patch, placement=self.placement, convert=self.convert,
+            reconvert=sorted(self.reconvert),
             update=list(self.update_dirs), author=self.author.strip() or None, stricter_futa=self.stricter_futa,
             scene_builder=self.scene_builder.strip() or None, zip=self.zip, dry_run=dry_run,
             skip_packs=sorted(self.skip_packs), skip_registries=sorted(self.skip_registries))
@@ -873,7 +880,7 @@ class App:
             "skip_logs": sorted(self.skip_logs), "skip_packs": sorted(self.skip_packs),
             "skip_registries": sorted(self.skip_registries), "reconvert": sorted(self.reconvert),
             "update": [str(p) for p in self.update_dirs], "out": self.out, "zip": self.zip, "patch": self.patch,
-            "convert": self.convert, "official_tags": self.official, "stricter_futa": self.stricter_futa,
+            "placement": self.placement, "convert": self.convert, "official_tags": self.official, "stricter_futa": self.stricter_futa,
             "author": self.author, "scene_builder": self.scene_builder})
         _save_settings(self.settings)
 
@@ -896,6 +903,7 @@ class OptionsDialog(tk.Toplevel):
         self.logs = list(app.extra_logs)
         self.update_dirs = list(app.update_dirs)
         self.patch_var = tk.BooleanVar(value=app.patch)
+        self.placement_var = tk.BooleanVar(value=app.placement)
         self.convert_var = tk.BooleanVar(value=app.convert)
         self.official_var = tk.BooleanVar(value=app.official)
         self.futa_var = tk.BooleanVar(value=app.stricter_futa)
@@ -980,8 +988,14 @@ class OptionsDialog(tk.Toplevel):
 
         frame = ttk.LabelFrame(body, text="What to do", padding=8)
         frame.grid(row=2, column=0, sticky="ew", pady=(10, 0))
-        ttk.Checkbutton(frame, text="Patch existing conversions with the ticked action logs (tags only)",
+        ttk.Checkbutton(frame, text="Patch existing conversions with the ticked action logs",
                         variable=self.patch_var).pack(anchor="w")
+        ttk.Checkbutton(frame, text="When patching, place scenes that still hold their SLAL pack's own offsets the way "
+                        "legacy SexLab did", variable=self.placement_var).pack(anchor="w", pady=(3, 0))
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+            "Older conversions copied SLAL offsets 1:1, without the centering and furniture markers those offsets "
+            "were made for. Scenes placed any other way (by hand, or by a newer converter) are left as they are.")).pack(
+            anchor="w", pady=(2, 0))
         ttk.Checkbutton(frame, text="Convert ticked SLAL packs that have no conversion yet",
                         variable=self.convert_var).pack(anchor="w", pady=(3, 0))
         ttk.Checkbutton(frame, text="When patching, also apply lines naming P+ official tags (anal, leadin, oral ...) "
@@ -1135,11 +1149,13 @@ class OptionsDialog(tk.Toplevel):
         rescan = (self.inputs != app.inputs or self.logs != app.extra_logs)
         changed = rescan or (
             self.update_dirs != app.update_dirs or self.patch_var.get() != app.patch or self.convert_var.get() != app.convert
+            or self.placement_var.get() != app.placement
             or self.official_var.get() != app.official or self.futa_var.get() != app.stricter_futa
             or self.zip_var.get() != app.zip or self.author_var.get() != app.author
             or self.sb_var.get() != app.scene_builder or self.out_var.get().strip() != app.out)
         app.inputs, app.extra_logs, app.update_dirs = self.inputs, self.logs, self.update_dirs
         app.patch, app.convert, app.official = self.patch_var.get(), self.convert_var.get(), self.official_var.get()
+        app.placement = self.placement_var.get()
         app.stricter_futa, app.zip, app.author = self.futa_var.get(), self.zip_var.get(), self.author_var.get()
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
         app._remember()

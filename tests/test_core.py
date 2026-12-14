@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from slsbpatcher import actionlog, convert, gamedata, patcher, slr
+from slsbpatcher import actionlog, convert, gamedata, patcher, placement, slr
 
 
 def _str(text: str) -> bytes:
@@ -17,9 +17,12 @@ def _strs(values) -> bytes:
 
 
 def make_slr(scenes) -> bytes:
-    """A format-4 registry. scenes: [(id, name, [(stage id, [events], [tags])])]"""
+    """A format-4 registry. scenes: [(id, name, [(stage id, [events], [tags])][, furniture bits, furniture offset])]
+
+    An event may be (event, (x, y, z, r)) to give its position an offset.
+    """
     out = bytearray([4]) + _str("Pack") + _str("Author") + b"abcd" + len(scenes).to_bytes(8, "big")
-    for scene_id, name, stages in scenes:
+    for scene_id, name, stages, *furniture in scenes:
         out += scene_id.encode() + _str(name)
         positions = len(stages[0][1])
         out += positions.to_bytes(8, "big")
@@ -29,13 +32,15 @@ def make_slr(scenes) -> bytes:
         for stage_id, events, tags in stages:
             out += stage_id.encode() + len(events).to_bytes(8, "big")
             for event in events:
-                out += _str(event) + bytes([0]) + bytes(16) + bytes([0x80]) + _strs([])
+                event, offset = event if isinstance(event, tuple) else (event, (0.0, 0.0, 0.0, 0.0))
+                out += _str(event) + bytes([0]) + slr.encode_coordinate(offset) + bytes([0x80]) + _strs([])
             out += (0).to_bytes(4, "big") + _str("") + _strs(tags)
         out += len(stages).to_bytes(8, "big")
         for i, (stage_id, _, _) in enumerate(stages):
             nxt = [stages[i + 1][0]] if i + 1 < len(stages) else []
             out += stage_id.encode() + len(nxt).to_bytes(8, "big") + b"".join(n.encode() for n in nxt)
-        out += bytes(4) + bytes([0]) + bytes(16) + bytes([0])
+        bits, offset = (furniture + [0, (0.0, 0.0, 0.0, 0.0)][len(furniture):])[:2]
+        out += bits.to_bytes(4, "big") + bytes([0]) + slr.encode_coordinate(offset) + bytes([0])
     return bytes(out)
 
 
@@ -213,23 +218,12 @@ class ConvertHelperTests(unittest.TestCase):
                          (1.0, False, False))
         self.assertEqual(out["positions"][1]["race"], "Wolf")
 
-    def test_center_adjust(self):
-        def stage(*forward):
-            return [{"offset": {"x": 0.0, "y": y, "z": 0.0, "r": 0.0}} for y in forward]
-        positions = stage(0.0, 10.0)
-        self.assertTrue(convert._center_adjust(positions))
-        self.assertEqual([p["offset"]["y"] for p in positions], [-5.0, 5.0])
-        positions = stage(-8.0, 8.0)  # equal sizes: the last actor's counts, as SexLab walks backwards
-        convert._center_adjust(positions)
-        self.assertEqual([p["offset"]["y"] for p in positions], [-12.0, 4.0])
-        positions = stage(-4.0, 0.0, 2.0)
-        convert._center_adjust(positions)
-        self.assertEqual([p["offset"]["y"] for p in positions], [-2.0, 2.0, 4.0])
-        self.assertFalse(convert._center_adjust(stage(20.0)))  # solo stages are left alone
-        positions = stage(2.0, 4.0)
-        convert._center_adjust(positions)
-        self.assertEqual(str(positions[0]["offset"]["y"]), "0.0")
-        self.assertFalse(convert._center_adjust(stage(0.0, 0.0)))
+    def test_center_shift(self):
+        self.assertEqual(placement.center_shift([0.0, 10.0]), -5.0)
+        self.assertEqual(placement.center_shift([-8.0, 8.0]), -4.0)  # equal sizes: the last actor's counts
+        self.assertEqual(placement.center_shift([-4.0, 0.0, 2.0]), 2.0)
+        self.assertEqual(placement.center_shift([20.0]), 0.0)  # solo stages are left alone
+        self.assertEqual(str(placement.center_shift([0.0, 0.0])), "0.0")
 
     def test_scene_builder_stem(self):
         self.assertEqual(convert._scene_builder_stem(Path("Pack.json")), "Pack")
@@ -237,23 +231,23 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual(convert._scene_builder_stem(Path("A.b.c.json")), "A.b")
 
     def test_invisfurn_and_furniture_types(self):
-        self.assertFalse(convert._is_invisfurn(("Billyy_Human",), "Inverted Bench Ride", ["bench"]))
-        self.assertTrue(convert._is_invisfurn(("Billyy_HumanFurnitureInvis",), "Bench Sit", []))
-        self.assertTrue(convert._is_invisfurn(("P",), "S", ["InvFurn"]))
-        self.assertEqual(convert._furniture_types("S", ["counter", "table"]), ["TableCounter"])  # tags first
-        self.assertEqual(convert._furniture_types("Bench Sit", []), ["Bench", "BenchNoble"])
-        self.assertEqual(convert._furniture_types("Workbench Fun", []), ["CraftWorkbench"])
-        self.assertEqual(convert._furniture_types("Sit", ["throne"]), ["Throne", "ThroneRiften", "ThroneNordic"])
-        self.assertIn("Throne", convert._furniture_types("S", ["chair"]))
-        self.assertIsNone(convert._furniture_types("Standing", []))
+        self.assertFalse(placement.is_invisfurn(("Billyy_Human",), "Inverted Bench Ride", ["bench"]))
+        self.assertTrue(placement.is_invisfurn(("Billyy_HumanFurnitureInvis",), "Bench Sit", []))
+        self.assertTrue(placement.is_invisfurn(("P",), "S", ["InvFurn"]))
+        self.assertEqual(placement.furniture_types("S", ["counter", "table"]), ["TableCounter"])  # tags first
+        self.assertEqual(placement.furniture_types("Bench Sit", []), ["Bench", "BenchNoble"])
+        self.assertEqual(placement.furniture_types("Workbench Fun", []), ["CraftWorkbench"])
+        self.assertEqual(placement.furniture_types("Sit", ["throne"]), ["Throne", "ThroneRiften", "ThroneNordic"])
+        self.assertIn("Throne", placement.furniture_types("S", ["chair"]))
+        self.assertIsNone(placement.furniture_types("Standing", []))
 
     def test_marker_offset_follows_the_furniture(self):
-        self.assertEqual(convert._marker_offset(["TableCounter"]), {"x": 0.0, "y": -22.1, "z": 0.0, "r": 0.0})
-        self.assertEqual(convert._marker_offset(["Bench", "BenchNoble"]), {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
-        self.assertEqual(convert._marker_offset(["Wall", "Railing"])["y"], -28.5)
-        self.assertIsNone(convert._marker_offset(convert._CHAIRS))  # chairs (thrones among them): none
-        self.assertIsNone(convert._marker_offset(["BedRoll", "BedDouble", "BedSingle"]))
-        self.assertIsNone(convert._marker_offset(["None"]))
+        self.assertEqual(placement.marker_offset(["TableCounter"]), (0.0, -22.1, 0.0, 0.0))
+        self.assertEqual(placement.marker_offset(["Bench", "BenchNoble"]), (0.0, 36.0, 0.0, 180.0))
+        self.assertEqual(placement.marker_offset(["Wall", "Railing"])[1], -28.5)
+        self.assertIsNone(placement.marker_offset(placement.CHAIRS))  # chairs (thrones among them): none
+        self.assertIsNone(placement.marker_offset(["BedRoll", "BedDouble", "BedSingle"]))
+        self.assertIsNone(placement.marker_offset(["None"]))
 
     def test_legacy_offsets_place_invisfurn_scenes(self):
         def animation(name, tags):
@@ -271,7 +265,7 @@ class ConvertHelperTests(unittest.TestCase):
         project = {"pack_name": "P", "scenes": {
             "a": scene("Bench Sit", ["invisfurn"], ["None"]),         # the script left it on the floor
             "b": scene("Table Sex", ["invisfurn"], ["Table"]),        # the script's choice stays
-            "c": scene("Chair Fun", ["invisfurn", "bench"], convert._CHAIRS),  # chair: no bench marker
+            "c": scene("Chair Fun", ["invisfurn", "bench"], placement.CHAIRS),  # chair: no bench marker
             "d": scene("Inverted Bench", ["invisfurn"], ["None"]),    # the script's "inv" guess: not InvisFurn
         }}
         with tempfile.TemporaryDirectory() as tmp:
@@ -288,6 +282,83 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual(out["b"]["furniture"]["offset"]["y"], -22.9)
         self.assertEqual(out["c"]["furniture"]["offset"]["y"], 0.0)
         self.assertEqual(out["d"]["furniture"]["furni_types"], ["None"])
+
+
+PLACE_SLAL = {"name": "Pack", "animations": [
+    {"name": "Duo", "tags": "sex", "actors": [
+        {"type": "Female", "stages": [{"id": "Duo_A1_S1"}, {"id": "Duo_A1_S2", "forward": -4}]},
+        {"type": "Male", "stages": [{"id": "Duo_A2_S1", "forward": 10, "side": 1.5, "rotate": 180},
+                                    {"id": "Duo_A2_S2", "forward": 2}]}]},
+    {"name": "Hand Placed", "tags": "", "actors": [
+        {"type": "Female", "stages": [{"id": "Hp_A1_S1"}]}, {"type": "Male", "stages": [{"id": "Hp_A2_S1", "forward": 10}]}]},
+    {"name": "Table Sit", "tags": "InvisFurn,Table", "actors": [{"type": "Female", "stages": [{"id": "Ts_A1_S1"}]}]},
+    {"name": "Bench Sit", "tags": "InvisFurn", "actors": [{"type": "Female", "stages": [{"id": "Bs_A1_S1"}]}]},
+]}
+PLACE_SLR = make_slr([
+    ("scene001", "Duo", [("stage001", [("Duo_A1_S1", (0.0, 0.0, 0.0, 0.0)), ("Duo_A2_S1", (1.5, 10.0, 0.0, 180.0))], ["sex"]),
+                         ("stage002", [("Duo_A1_S2", (0.0, -4.0, 0.0, 0.0)), ("Duo_A2_S2", (0.0, 2.0, 0.0, 0.0))], ["sex"])]),
+    ("scene002", "Hand Placed", [("stage003", [("Hp_A1_S1", (0.0, 0.0, 0.0, 0.0)), ("Hp_A2_S1", (0.0, 7.0, 0.0, 0.0))], [])]),
+    ("scene003", "Table Sit", [("stage004", ["Ts_A1_S1"], [])], placement.FURNITURE_BITS["Table"]),
+    ("scene004", "Bench Sit", [("stage005", ["Bs_A1_S1"], [])]),
+])
+
+
+class PlacementTests(unittest.TestCase):
+    def test_reads_offsets_and_furniture(self):
+        f = slr.parse_slr(PLACE_SLR)
+        self.assertEqual(f.scenes[0].stages[0].positions[1].offset, (1.5, 10.0, 0.0, 180.0))
+        self.assertEqual(placement.furniture_names(f.scenes[2].furniture), ["Table"])
+        self.assertEqual(f.scenes[3].furniture_offset, (0.0, 0.0, 0.0, 0.0))
+
+    def test_places_only_1to1_copies_once(self):
+        sources = placement.slal_positions(PLACE_SLAL)
+        fixed, placed = placement.place_registry(PLACE_SLR, slr.parse_slr(PLACE_SLR), sources)
+        self.assertEqual([str(p) for p in placed], ["Duo: 2 stages centered", "Table Sit: moved to its marker",
+                                                    "Bench Sit: put on Bench/BenchNoble, moved to its marker"])
+        out, _ = patcher.patch_slr(PLACE_SLR, {}, fixed)
+        f = slr.parse_slr(out)
+        self.assertEqual([[p.offset for p in st.positions] for st in f.scenes[0].stages],
+                         [[(0.0, -5.0, 0.0, 0.0), (1.5, 5.0, 0.0, 180.0)], [(0.0, -2.0, 0.0, 0.0), (0.0, 4.0, 0.0, 0.0)]])
+        self.assertEqual(f.scenes[1].stages[0].positions[1].offset, (0.0, 7.0, 0.0, 0.0))  # placed by hand: left alone
+        self.assertEqual(f.scenes[2].furniture_offset, (0.0, -22.9, 0.0, 0.0))
+        self.assertEqual(placement.furniture_names(f.scenes[3].furniture), ["Bench", "BenchNoble"])
+        self.assertEqual(f.scenes[3].furniture_offset, (0.0, 36.0, 0.0, 180.0))
+        self.assertEqual([s.id for s in f.scenes], [s.id for s in slr.parse_slr(PLACE_SLR).scenes])
+        self.assertEqual(len(out), len(PLACE_SLR))
+        self.assertEqual(placement.place_registry(out, f, sources), ({}, []))  # a second run finds nothing to do
+
+    def test_engine_places_and_mirrors_the_project(self):
+        from slsbpatcher import engine
+        parsed = slr.parse_slr(PLACE_SLR)
+        project = {"pack_name": "Pack", "prefix_hash": "abcd", "scenes": {
+            scene.id: {"id": scene.id, "name": scene.name, "furniture": {"furni_types": ["None"], "allow_bed": False,
+                                                                         "offset": convert._zero()},
+                       "stages": [{"id": st.id, "positions": [{"event": [p.event], "offset": dict(zip("xyzr", p.offset))}
+                                                               for p in st.positions]} for st in scene.stages]}
+            for scene in parsed.scenes}}
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp, "Data")
+            registry = data / "SKSE" / "SexLab" / "Registry" / "Pack.slr"
+            registry.parent.mkdir(parents=True)
+            registry.write_bytes(PLACE_SLR)
+            (registry.parent / "Pack.slsb.json").write_text(json.dumps(project), encoding="utf-8")
+            slal = data / "SLAnims" / "json" / "Pack.json"
+            slal.parent.mkdir(parents=True)
+            slal.write_text(json.dumps(PLACE_SLAL), encoding="utf-8")
+            kept = engine.execute(engine.Options(inputs=[data], out=Path(tmp, "kept"), convert=False, placement=False))
+            self.assertEqual((kept.patched, kept.written), ([], 0))
+            outcome = engine.execute(engine.Options(inputs=[data], out=Path(tmp, "out"), convert=False))
+            [patched] = outcome.patched
+            self.assertEqual(([s.name for s in patched.placed], patched.changes), (["Duo", "Table Sit", "Bench Sit"], []))
+            self.assertIn("Placed 3 scenes in 1 registry the way legacy SexLab did (still the SLAL pack's own offsets): "
+                          "2 stages centered, 1 scene put on its furniture, 2 scenes moved to their marker.",
+                          "\n".join(outcome.summary))
+            mirrored = json.loads(Path(tmp, "out", "SKSE/SexLab/Registry/Pack.slsb.json").read_text(encoding="utf-8"))
+        scenes = mirrored["scenes"]
+        self.assertEqual(scenes["scene001"]["stages"][0]["positions"][1]["offset"], {"x": 1.5, "y": 5.0, "z": 0.0, "r": 180.0})
+        self.assertEqual(scenes["scene004"]["furniture"]["furni_types"], ["Bench", "BenchNoble"])
+        self.assertEqual(scenes["scene003"]["furniture"]["offset"]["y"], -22.9)
+        self.assertEqual(scenes["scene002"]["stages"][0]["positions"][1]["offset"]["y"], 7.0)
 
 
 class EngineTests(unittest.TestCase):

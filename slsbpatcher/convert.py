@@ -25,7 +25,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import scenebuilder
+from . import placement, scenebuilder
 from .gamedata import GameData, Layer, Winner
 from .vendor import slsb_convert as sc
 
@@ -112,11 +112,6 @@ def _read_slal(slal_json: Path) -> tuple[str, dict[tuple[str, str], dict]]:
     return str(data.get("name", "")), animations
 
 
-def _slal_tags(animation: dict) -> list[str]:
-    """SLAL tags as the raw import reads them: lower case, split on commas, trimmed."""
-    return [tag.strip() for tag in str(animation.get("tags") or "").lower().split(",") if tag.strip()]
-
-
 _FEMALE = ("female", "creaturefemale")
 
 
@@ -162,7 +157,7 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
             animation = animations.get((name, _first_event(stages[0]).lower() if stages else ""))
             if animation is None:
                 raise ValueError(f"{stem}: scene {name!r} is not in its SLAL json")
-            tags = _slal_tags(animation)
+            tags = placement.slal_tags(animation)
             for stage in stages:
                 stage["tags"] = list(tags)
             scene["tags"] = []
@@ -176,94 +171,8 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
         path.write_text(json.dumps(project, indent=2), encoding="utf-8")
 
 
-# P+ furniture types for an InvisFurn scene, from Scene Builder 3's invisfurn_furniture_types:
-# its FurnitureMarkerSex tag first, else a word in its name, first match wins.
-_BEDS = ["BedRoll", "BedSingle", "BedDouble"]
-_WALLS = ["Wall", "Railing"]
-_THRONES = ["Throne", "ThroneRiften", "ThroneNordic"]
-_CHAIRS = ["Chair", "ChairCommon", "ChairWood", "ChairBar", "ChairNoble", "ChairMisc", *_THRONES]
-_BENCHES = ["Bench", "BenchNoble"]
-_FURNITURE_TAGS = [
-    (("counter",), ["TableCounter"]), (("table",), ["Table"]), (("wall", "wallbaseboard"), _WALLS),
-    (("alchemywb",), ["CraftAlchemy"]), (("enchantingwb",), ["CraftEnchanting"]),
-    (("workbench",), ["CraftWorkbench"]), (("throne", "throneriften", "thronenordic"), _THRONES),
-    (("bench", "benchcommon", "benchnoble4"), _BENCHES),
-    (("chair", "chairgeneric", "chairlowback", "chairbackless", "chairnoble"), _CHAIRS),
-    (("bed", "doublebed", "doublebeds"), _BEDS),
-]
-_FURNITURE_WORDS = [("counter", ["TableCounter"]), ("alchemy", ["CraftAlchemy"]), ("enchant", ["CraftEnchanting"]),
-                    ("workbench", ["CraftWorkbench"]), ("table", ["Table"]), ("wall", _WALLS),
-                    ("throne", _THRONES), ("bench", _BENCHES), ("chair", _CHAIRS), ("bed", _BEDS)]
-
-# FurnitureMarkerSex marker origins relative to P+'s furniture anchor, by the furniture they
-# stand on, from Scene Builder 3 (package/slal/offsets.rs, measured on FurnitureMarkerSex's
-# marker*.nif meshes). Chairs and beds have mixed conventions and get none.
-_MARKERS = {
-    "TableCounter": (0.0, -22.1, 0.0, 0.0), "Table": (0.0, -22.9, 0.0, 0.0),
-    **dict.fromkeys(_WALLS, (0.0, -28.5, 0.0, 0.0)),
-    "CraftAlchemy": (0.0, -18.3, 0.0, 0.0), "CraftEnchanting": (0.0, -16.7, 0.0, 0.0),
-    "CraftWorkbench": (0.0, -22.9, 0.0, 0.0),
-    **dict.fromkeys(_BENCHES, (0.0, 36.0, 0.0, 180.0)), **dict.fromkeys(_THRONES, (0.0, 49.0, 0.0, 180.0)),
-}
-
-
-def _is_invisfurn(pack_names: tuple[str, ...], scene_name: str, slal_tags: list[str]) -> bool:
-    """Scene Builder 3's test, on the SLAL tags: slsb-convert.py's own (`inv` anywhere) is wider."""
-    return bool({tag.lower() for tag in slal_tags} & {"invisfurn", "invfurn", "invisible obj"}
-                or any("invis" in name.lower() for name in (*pack_names, scene_name)))
-
-
-def _furniture_types(scene_name: str, slal_tags: list[str]) -> list[str] | None:
-    """The P+ furniture an InvisFurn scene belongs on (Scene Builder 3's invisfurn_furniture_types)."""
-    tags_lower = {tag.lower() for tag in slal_tags}
-    found = next((types for names, types in _FURNITURE_TAGS if tags_lower.intersection(names)), None)
-    if found is None:
-        name = scene_name.lower()
-        found = next((types for word, types in _FURNITURE_WORDS if word in name), None)
-    return list(found) if found else None
-
-
-def _marker_offset(furni_types: list[str]) -> dict | None:
-    """The marker an InvisFurn scene on this furniture was aligned to, or None.
-
-    Taken from the furniture the scene ends up with, so the two always agree. Scene Builder 3
-    picks them separately, which gives a chair scene tagged "bench" the bench marker.
-    """
-    markers = {_MARKERS.get(kind) for kind in furni_types}
-    if len(markers) != 1 or None in markers:
-        return None
-    return dict(zip("xyzr", markers.pop()))
-
-
-def _center_adjust(positions: list[dict]) -> bool:
-    """Legacy SexLab's sslBaseAnimation.CalcCenterAdjuster, baked into the forward offsets."""
-    if len(positions) <= 1:
-        return False
-    adjuster = 0.0
-    for position in reversed(positions):  # the first strictly largest |forward|, counting down
-        forward = position["offset"]["y"]
-        if abs(forward) > abs(adjuster):
-            adjuster = forward
-    shift = adjuster * -0.5
-    if shift == 0:
-        return False
-    for position in positions:
-        position["offset"]["y"] += shift
-    return True
-
-
 def _legacy_offsets(edited_dir: Path, slal_jsons: dict[str, Path]) -> tuple[int, int, int]:
-    """Apply the legacy SexLab placement rules that slsb-convert.py leaves out.
-
-    * Legacy SexLab moves every actor of a multi-actor stage by minus half the largest
-      forward offset (CalcCenterAdjuster); SLAL authors placed their actors with that in
-      effect, and P+ uses offsets as they are (its CalcCenterAdjuster returns 0).
-    * An InvisFurn scene the script left without furniture (it reads only bed, chair, wall,
-      table and counter, and only from the scene name) gets the furniture its
-      FurnitureMarkerSex tag or name points at: benches, thrones, crafting stations too.
-    * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, whose origin sits off
-      the surface P+ anchors furniture scenes on; the scene's furniture offset makes up the
-      difference.
+    """Apply the legacy SexLab placement rules that slsb-convert.py leaves out (see `placement`).
 
     Scene Builder 3's own SLAL import applies all three, and decides what is InvisFurn from
     the SLAL tags, so these do too (`slal_jsons` as for `_as_scene_builder_2`). Returns the
@@ -278,25 +187,30 @@ def _legacy_offsets(edited_dir: Path, slal_jsons: dict[str, Path]) -> tuple[int,
         changed = False
         for scene in project.get("scenes", {}).values():
             stages = scene.get("stages", [])
-            centered = sum(_center_adjust(stage.get("positions", [])) for stage in stages)
-            stages_moved += centered
-            changed = changed or centered > 0
+            for stage in stages:
+                positions = stage.get("positions", [])
+                shift = placement.center_shift([position["offset"]["y"] for position in positions])
+                if shift:
+                    for position in positions:
+                        position["offset"]["y"] += shift
+                    stages_moved += 1
+                    changed = True
             name = scene.get("name", "")
             animation = animations.get((name, _first_event(stages[0]).lower() if stages else ""))
-            if animation is None or not _is_invisfurn(pack_names, name, _slal_tags(animation)):
+            if animation is None or not placement.is_invisfurn(pack_names, name, placement.slal_tags(animation)):
                 continue
             furniture = scene.setdefault("furniture", {})
             types = furniture.get("furni_types") or ["None"]
             if types == ["None"]:
-                types = _furniture_types(name, _slal_tags(animation))
+                types = placement.furniture_types(name, placement.slal_tags(animation))
                 if not types:
                     continue
                 furniture["furni_types"] = types
                 furnished += 1
                 changed = True
-            marker = _marker_offset(types)
+            marker = placement.marker_offset(types)
             if marker and furniture.get("offset", _zero()) == _zero():
-                furniture["offset"] = marker
+                furniture["offset"] = dict(zip("xyzr", marker))
                 scenes_moved += 1
                 changed = True
         if changed:

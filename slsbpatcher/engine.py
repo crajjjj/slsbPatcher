@@ -2,7 +2,9 @@
 
 For every SLAL animation json in the load order:
   * a registry (.slr) that already converts it is PATCHED with the action logs, keeping
-    its author's scenes, stage graph, ids and offsets, and only touching tags;
+    its author's scenes, stage graph, ids and offsets, and only touching tags. Scenes still
+    copied 1:1 from the SLAL json by an older converter also get the legacy SexLab
+    placement (`placement`), which the SLAL offsets were authored for;
   * a json that no registry covers yet is CONVERTED, with slsb-convert.py's tagging and
     Scene Builder 3 (registry, FNIS lists and behavior files).
 Everything is written to one output folder, to install as a mod with the highest priority.
@@ -21,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, actionlog, convert, gamedata, patcher, scenebuilder, slr
+from . import __version__, actionlog, convert, gamedata, patcher, placement, scenebuilder, slr
 
 log = logging.getLogger("slsbpatcher")
 MAX_NAMES = 40
@@ -36,6 +38,7 @@ class Options:
     skip_logs: list[str] = field(default_factory=list)   # installed log file names to leave out
     official_tags: bool = False
     patch: bool = True
+    placement: bool = True  # when patching, place scenes still copied 1:1 from their SLAL json
     convert: bool = True
     reconvert: list[str] = field(default_factory=list)   # json name or stem, or mod name
     update: list[Path] = field(default_factory=list)     # folders of earlier *.slsb.json
@@ -61,6 +64,7 @@ class Registry:
 class SlalJson:
     winner: gamedata.Winner
     animations: list[tuple[str, set[str]]]  # (name, events lower case)
+    positions: dict[str, placement.SlalPosition] = field(default_factory=dict)  # by event, lower case
     covered_by: dict[int, int] = field(default_factory=dict)  # registry index -> animations of this json it holds
     covered: int = 0
 
@@ -100,6 +104,7 @@ class PatchedRegistry:
     mod: str
     changes: list[patcher.TagChange]
     project_rel: str = ""
+    placed: list[placement.PlacedScene] = field(default_factory=list)
 
     @property
     def added(self) -> int:
@@ -111,6 +116,7 @@ class PatchedRegistry:
 
     @property
     def scenes(self) -> set[str]:
+        """Scenes whose tags changed."""
         return {change.scene for change in self.changes}
 
 
@@ -215,7 +221,7 @@ def _load_slal(data: gamedata.GameData, registries: list[Registry], problems: li
         except (OSError, ValueError, AttributeError, TypeError) as error:
             problems.append(f"{winner.rel} ({winner.layer.name}): unreadable SLAL json, {error}")
             continue
-        item = SlalJson(winner, animations)
+        item = SlalJson(winner, animations, placement.slal_positions(raw))
         for _, events in animations:
             owners = set().union(*(event_owner.get(e, set()) for e in events)) if events else set()
             if owners:
@@ -352,16 +358,24 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
             if registry_skipped(index):
                 outcome.left_alone_registries.append(registry.winner.rel)
                 continue
-            patched, applied = patcher.patch_slr(registry.data, ops)
+            fixed, placed = {}, []
+            if options.placement:
+                positions: dict[str, placement.SlalPosition] = {}
+                for owner in sources.get(index, []):
+                    if not pack_skipped(slal[owner]):
+                        positions.update(slal[owner].positions)
+                fixed, placed = placement.place_registry(registry.data, registry.parsed, positions)
+            patched, applied = patcher.patch_slr(registry.data, ops, fixed, registry.parsed)
             matched |= applied.matched
             if patched == registry.data:
                 outcome.up_to_date += 1
                 continue
             out_files[registry.winner.rel] = patched
-            entry = PatchedRegistry(registry.winner.rel, registry.winner.layer.name, applied.changes)
+            entry = PatchedRegistry(registry.winner.rel, registry.winner.layer.name, applied.changes, placed=placed)
             if registry.project and registry.project_data is not None:
                 project = json.loads(json.dumps(registry.project_data))
-                if patcher.patch_project(project, ops):
+                tagged = patcher.patch_project(project, ops)
+                if placement.place_project(project, placed) or tagged:
                     out_files[registry.project.rel] = patcher.dump_project(project).encode("utf-8")
                     entry.project_rel = registry.project.rel
             outcome.patched.append(entry)
@@ -434,6 +448,14 @@ def tag_counts(patched: list[PatchedRegistry]) -> list[tuple[str, int]]:
     return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
+def placement_counts(placed: list[placement.PlacedScene]) -> str:
+    """`placed` in a few words: how many got centered, furniture, a marker."""
+    counts = [(sum(p.stages_centered for p in placed), "stage", "centered"),
+              (sum(p.furniture_after is not None for p in placed), "scene", "put on {} furniture"),
+              (sum(p.marker is not None for p in placed), "scene", "moved to {} marker")]
+    return ", ".join(f"{_plural(n, what)} {done.format('its' if n == 1 else 'their')}" for n, what, done in counts if n)
+
+
 def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> list[str]:
     """The high-level report: what was patched and converted, by mod, by log and by tag."""
     lines = [f"slsbPatcher {__version__}, {datetime.now():%Y-%m-%d %H:%M}", "", "SUMMARY"]
@@ -447,12 +469,21 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
         changes = [c for p in o.patched for c in p.changes]
         added = sum(c.added for c in changes)
         scenes = sum(len(p.scenes) for p in o.patched)
-        lines.append(f"  Patched {len(o.patched)} of {_plural(o.registries, 'registry', 'registries')}: "
-                     f"{_plural(added, 'tag')} added, {len(changes) - added} removed, in {_plural(scenes, 'scene')}.")
+        tagged = sum(bool(p.changes) for p in o.patched)
+        if changes:
+            lines.append(f"  Patched {tagged} of {_plural(o.registries, 'registry', 'registries')}: "
+                         f"{_plural(added, 'tag')} added, {len(changes) - added} removed, in {_plural(scenes, 'scene')}.")
+        placed = [scene for p in o.patched for scene in p.placed]
+        if placed:
+            lines.append(f"  Placed {_plural(len(placed), 'scene')} in "
+                         f"{_plural(sum(bool(p.placed) for p in o.patched), 'registry', 'registries')} the way legacy "
+                         f"SexLab did (still the SLAL pack's own offsets): {placement_counts(placed)}.")
         lines.append("    By mod:")
         for mod, items in by_mod(o.patched):
+            placed_here = sum(len(p.placed) for p in items)
             lines.append(f"      {mod}: {_plural(len(items), 'registry', 'registries')}, "
-                         f"+{sum(p.added for p in items)} -{sum(p.removed for p in items)}")
+                         f"+{sum(p.added for p in items)} -{sum(p.removed for p in items)}"
+                         + (f", {_plural(placed_here, 'scene')} placed" if placed_here else ""))
         lines.append("    By action log:")
         for f in o.logs:
             items = [c for c in changes if c.log == f.path.name]
@@ -460,8 +491,9 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
                     else "no changes (already in the registries, or for scenes not installed)")
             lines.append(f"      {f.path.name}: {text}")
         top = tag_counts(o.patched)
-        shown = ", ".join(f"{tag} x{count}" for tag, count in top[:12])
-        lines.append(f"    Tags: {shown}{f', and {len(top) - 12} more' if len(top) > 12 else ''}")
+        if top:
+            shown = ", ".join(f"{tag} x{count}" for tag, count in top[:12])
+            lines.append(f"    Tags: {shown}{f', and {len(top) - 12} more' if len(top) > 12 else ''}")
     elif not o.logs:
         lines.append("  Nothing to patch: no action logs were read.")
     elif not o.registries:
@@ -534,8 +566,10 @@ def _details(o: Outcome, data: gamedata.GameData, replaced: dict[int, str]) -> l
     for name in replaced.values():
         lines.append(f"  re-converted from {name}, not patched")
     for p in o.patched:
-        lines.append(f"  patched {p.rel} ({p.mod}): +{p.added} -{p.removed}")
+        lines.append(f"  patched {p.rel} ({p.mod}): +{p.added} -{p.removed}"
+                     + (f", {_plural(len(p.placed), 'scene')} placed" if p.placed else ""))
         lines.extend(f"      {change}  [{change.log}]" for change in p.changes)
+        lines.extend(f"      placed {scene}" for scene in p.placed)
         if p.project_rel:
             lines.append(f"      and its project {p.project_rel}")
     if o.options.patch:

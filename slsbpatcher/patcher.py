@@ -4,8 +4,8 @@ Same rules as SLATE NG (src/core/Patcher.cpp). A scene's tags are the union of i
 stages' tags, so "the scene has the tag" means any stage has it. A new tag goes on every
 stage, the way the converter writes scene-wide tags; a removed one comes off every stage
 that carries it. A stage label goes on the one stage it names, unless the scene has no
-such stage. Only tag lists change: scene ids, stage ids and every other byte stay as the
-registry's author made them.
+such stage. Only tag lists change here (offsets and furniture are `placement`'s): scene
+ids, stage ids and every other byte stay as the registry's author made them.
 """
 from __future__ import annotations
 
@@ -61,9 +61,13 @@ def _apply_to_stages(name: str, stages: list[list[str]], ops: list[PatchOp], app
             applied.changes.append(TagChange(True, op.tag, name, op.source))
 
 
-def patch_slr(data: bytes, ops_by_scene: dict[str, list[PatchOp]]) -> tuple[bytes, Applied]:
-    """The patched registry (or `data` itself when nothing changes) and what changed."""
-    parsed = slr.parse_slr(data)
+def patch_slr(data: bytes, ops_by_scene: dict[str, list[PatchOp]], fixed: dict[int, bytes] | None = None,
+              parsed: slr.SlrFile | None = None) -> tuple[bytes, Applied]:
+    """The patched registry (or `data` itself when nothing changes) and what changed.
+
+    `fixed` are same-size field edits to make as well (`slr.build_slr`), from `placement`.
+    """
+    parsed = parsed or slr.parse_slr(data)
     applied = Applied()
     edited = []
     for scene in parsed.scenes:
@@ -74,7 +78,7 @@ def patch_slr(data: bytes, ops_by_scene: dict[str, list[PatchOp]]) -> tuple[byte
             _apply_to_stages(scene.name, stages, ops_by_scene[key], applied)
         edited.append(stages)
     changed = any(stage.tags != tags for scene, scenes in zip(parsed.scenes, edited) for stage, tags in zip(scene.stages, scenes))
-    return (slr.build_slr(data, parsed, edited) if changed else data), applied
+    return (slr.build_slr(data, parsed, edited, fixed) if changed or fixed else data), applied
 
 
 def _with_scene_tags(scene_tags: list[str], stage_tags: list[str]) -> list[str]:

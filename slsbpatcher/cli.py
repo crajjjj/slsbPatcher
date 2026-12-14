@@ -33,6 +33,10 @@ def _parse_args(argv):
                              "as SLATE NG does: P+ reads those per stage)")
     parser.add_argument("--no-convert", action="store_true", help="only patch existing registries")
     parser.add_argument("--no-patch", action="store_true", help="only convert SLAL packs that have no registry")
+    parser.add_argument("--keep-offsets", action="store_true",
+                        help="when patching, leave every registry's offsets and furniture as they are. By default a "
+                             "scene that still holds its SLAL pack's own offsets (an older 1:1 conversion) is placed "
+                             "the way legacy SexLab placed it")
     parser.add_argument("--skip-pack", action="append", default=[], metavar="NAME",
                         help="leave this SLAL json (file name or stem) alone: not converted, and the registry made "
                              "from it not patched; repeatable")
@@ -75,6 +79,7 @@ def main(argv=None, explorer: bool = False) -> int:
     options = engine.Options(
         inputs=args.inputs, out=out, logs=args.logs, installed_logs=not args.no_installed_logs,
         skip_logs=args.skip_log, official_tags=args.official_tags, patch=not args.no_patch,
+        placement=not args.keep_offsets,
         convert=not args.no_convert, reconvert=args.reconvert, update=args.update, author=args.author,
         stricter_futa=args.stricter_futa, scene_builder=args.scene_builder, zip=args.zip, dry_run=args.dry_run,
         skip_packs=args.skip_pack, skip_registries=args.skip_registry)

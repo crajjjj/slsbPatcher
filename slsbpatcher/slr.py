@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 HASH_SIZE = 4
 ID_SIZE = 8
 COORDINATE_SIZE = 16  # x, y, z, rotation as 4-byte fixed point
+FIXED_POINT = 1000.0  # a float is stored as round(value * 1000), signed big-endian
 MIN_VERSION = 1
 MAX_VERSION = 4
 
@@ -18,13 +19,27 @@ class SlrError(ValueError):
     pass
 
 
+Coordinate = tuple[float, float, float, float]  # x (side), y (forward), z (up), rotation
+
+
+@dataclass
+class SlrPosition:
+    event: str
+    offset: Coordinate
+    offset_at: int = 0  # where its 16 offset bytes start
+
+
 @dataclass
 class SlrStage:
     id: str
-    events: list[str]
+    positions: list[SlrPosition]
     tags: list[str]
     tag_block_offset: int = 0
     tag_block_size: int = 0
+
+    @property
+    def events(self) -> list[str]:
+        return [position.event for position in self.positions]
 
 
 @dataclass
@@ -32,6 +47,9 @@ class SlrScene:
     id: str
     name: str
     stages: list[SlrStage] = field(default_factory=list)
+    furniture: int = 0                                  # Scene Builder's furniture type bits
+    furniture_offset: Coordinate = (0.0, 0.0, 0.0, 0.0)
+    furniture_at: int = 0                               # where the 4 type bytes start; the offset follows the allow-bed byte
 
 
 @dataclass
@@ -66,6 +84,18 @@ class _Cursor:
         self.pos += 1
         return value
 
+    def u32(self) -> int:
+        self.need(4)
+        value = int.from_bytes(self.data[self.pos:self.pos + 4], "big")
+        self.pos += 4
+        return value
+
+    def coordinate(self) -> Coordinate:
+        self.need(COORDINATE_SIZE)
+        raw = self.data[self.pos:self.pos + COORDINATE_SIZE]
+        self.pos += COORDINATE_SIZE
+        return tuple(int.from_bytes(raw[i:i + 4], "big", signed=True) / FIXED_POINT for i in range(0, COORDINATE_SIZE, 4))
+
     def u64(self) -> int:
         self.need(8)
         value = int.from_bytes(self.data[self.pos:self.pos + 8], "big")
@@ -94,24 +124,27 @@ def _skip_position_info(cursor: _Cursor, version: int) -> None:
         cursor.strings()  # position annotations
 
 
-def _read_position_event(cursor: _Cursor, version: int) -> str:
+def _read_position(cursor: _Cursor, version: int) -> SlrPosition:
     event = cursor.string()
-    cursor.skip(1 + COORDINATE_SIZE + 1)  # climax, offset, strip flags
+    cursor.skip(1)  # climax
+    at = cursor.pos
+    position = SlrPosition(event, cursor.coordinate(), at)
+    cursor.skip(1)  # strip flags
     if version == 3:
         cursor.skip(1)
     if version >= 4:
         cursor.strings()  # position tags
-    return event
+    return position
 
 
 def _read_stage(cursor: _Cursor, version: int) -> SlrStage:
     stage_id = cursor.fixed(ID_SIZE)
-    events = [_read_position_event(cursor, version) for _ in range(cursor.u64())]
+    positions = [_read_position(cursor, version) for _ in range(cursor.u64())]
     cursor.skip(4)        # fixed length
     cursor.skip_string()  # navigation text
     offset = cursor.pos
     tags = cursor.strings()
-    return SlrStage(stage_id, events, tags, offset, cursor.pos - offset)
+    return SlrStage(stage_id, positions, tags, offset, cursor.pos - offset)
 
 
 def _read_scene(cursor: _Cursor, version: int) -> SlrScene:
@@ -124,7 +157,11 @@ def _read_scene(cursor: _Cursor, version: int) -> SlrScene:
     for _ in range(cursor.u64()):  # graph vertices
         cursor.skip(ID_SIZE)
         cursor.skip(cursor.u64() * ID_SIZE)
-    cursor.skip(4 + 1 + COORDINATE_SIZE + 1)  # furniture types, allow bed, furniture offset, private
+    scene.furniture_at = cursor.pos
+    scene.furniture = cursor.u32()
+    cursor.skip(1)  # allow bed
+    scene.furniture_offset = cursor.coordinate()
+    cursor.skip(1)  # private
     return scene
 
 
@@ -148,12 +185,27 @@ def _encode_strings(values: list[str]) -> bytes:
     return bytes(out)
 
 
-def build_slr(original: bytes, parsed: SlrFile, edited_tags: list[list[list[str]]]) -> bytes:
+def encode_coordinate(coordinate: Coordinate) -> bytes:
+    return b"".join(round(value * FIXED_POINT).to_bytes(4, "big", signed=True) for value in coordinate)
+
+
+def furniture_offset_at(scene: SlrScene) -> int:
+    return scene.furniture_at + 4 + 1
+
+
+def build_slr(original: bytes, parsed: SlrFile, edited_tags: list[list[list[str]]],
+              fixed: dict[int, bytes] | None = None) -> bytes:
     """Copy `original`, replacing only the tag blocks whose tags changed.
 
-    `edited_tags[scene][stage]` is the new tag list of that stage; scene ids, stage ids
-    and every other byte stay as they were.
+    `edited_tags[scene][stage]` is the new tag list of that stage. `fixed` overwrites
+    same-size fields in place: {byte position in `original`: new bytes}, for offsets and
+    furniture types. Scene ids, stage ids and every other byte stay as they were.
     """
+    if fixed:
+        patched = bytearray(original)
+        for at, value in fixed.items():
+            patched[at:at + len(value)] = value
+        original = bytes(patched)
     out = bytearray()
     copied = 0
     for scene, scene_tags in zip(parsed.scenes, edited_tags):

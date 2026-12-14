@@ -8,9 +8,10 @@ SexLab P+ does not read SLAL packs or SLATE action logs. It reads scene registri
 for every SLAL pack:
 
 * **the pack already has a conversion** (an automated SLSB conversion, or a registry the pack's
-  author made): that registry is **patched** with your action logs. Only tags change. Scenes,
-  the stage graph, scene and stage ids and offsets stay exactly as the registry's author made
-  them, so saves keep their scene settings.
+  author made): that registry is **patched** with your action logs. Scenes, the stage graph and
+  scene and stage ids stay exactly as the registry's author made them, so saves keep their scene
+  settings. Offsets stay too, except in scenes an older converter copied 1:1 from the SLAL pack:
+  those are placed the way legacy SexLab placed them (see [Placement](#placement)).
 * **the pack has no conversion yet**: it is **converted**, with the same tagging as the
   community `slsb-convert.py` dev environment, and Scene Builder 3 writes the registry, the
   FNIS list and the behavior files.
@@ -116,7 +117,7 @@ box; on the right, the report; at the bottom, one big **Run** button.
 
 *Menu > Options* holds the load order (an MO2 instance or profile folder, a Data folder, or a
 folder of extracted SLAL packs; or drop such a folder onto `slsbPatcher.exe`), extra action
-logs, patch and convert on or off, P+ official tags, the converter settings and the output
+logs, patch, placement and convert on or off, P+ official tags, the converter settings and the output
 folder. The window remembers everything, ticks included, in `slsbPatcher.settings.json` beside
 the exe, so the next time it opens it previews at once and Run is one click.
 
@@ -209,6 +210,31 @@ These are SLATE NG's rules:
 When a registry's Scene Builder project is installed with it, the project gets the same edits,
 so a later Scene Builder build reproduces the patch.
 
+## Placement
+
+SLAL authors placed their actors for legacy SexLab, which moved them once more before playing a
+scene. P+ uses offsets as they are, so a conversion that copies them 1:1 plays a little off.
+Scene Builder 3's own SLAL import applies three rules to make up for it, and slsbPatcher applies
+the same three:
+
+* In a stage with two or more actors, legacy SexLab shifted every actor by half the largest
+  forward offset the other way, centering the group; the shift is written into the offsets.
+* An InvisFurn scene (made for FurnitureMarkerSex) gets the furniture its tag or name points at
+  when it has none. `slsb-convert.py` reads only bed, chair, wall, table and counter, and only
+  from the scene name, so it missed benches, thrones and crafting stations.
+* An InvisFurn scene was aligned to a FurnitureMarkerSex marker, which sits off the furniture
+  surface P+ anchors on; its furniture offset makes up the difference, for the furniture the
+  scene ends up on (chairs and beds need none).
+
+New conversions always get them. When patching, they go only into scenes that still hold their
+SLAL pack's own offsets, every position of every stage, which is what the automated SLSB
+conversions and other older 1:1 conversions hold. A scene placed any other way was placed by
+hand or by a converter that already applies these rules, and keeps its offsets; so does a scene
+whose SLAL pack is not installed. Running slsbPatcher again finds nothing more to do. Turn it
+off with the placement tick box in *Menu > Options*, or `--keep-offsets`.
+
+Positions you adjusted for a stage in P+ itself are saved by P+ and stay as you set them.
+
 ## Converting
 
 The tagging is `slsb-convert.py` 1.3's own, unchanged: tag repair, Hentairim / ASL / Anim Stage
@@ -224,17 +250,8 @@ running the dev environment:
 * With an earlier conversion (installed, or given with `--update`), stage ids are kept as well
   as scene ids, so per-stage settings saved in P+ survive.
 * Any json with a `slate.actionlog` list is an action log, whatever its file name.
-* Three placement rules the script leaves out are applied, as Scene Builder 3's own SLAL import
-  does:
-  * In a stage with two or more actors, legacy SexLab shifted every actor by half the largest
-    forward offset the other way, centering the group, and pack authors placed their actors
-    with that in effect; P+ uses offsets as they are, so the shift is written into the offsets.
-  * An InvisFurn scene the script leaves on the floor gets the furniture its FurnitureMarkerSex
-    tag or name points at. The script reads only bed, chair, wall, table and counter, and only
-    from the scene name, so it missed benches, thrones and crafting stations.
-  * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, which sits off the furniture
-    surface P+ anchors on; its furniture offset makes up the difference, for the furniture the
-    scene ends up on (chairs and beds need none).
+* The three [placement](#placement) rules the script leaves out are applied, as Scene Builder
+  3's own SLAL import does.
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
@@ -250,6 +267,7 @@ one) stay in the FNIS list, but Scene Builder 3's behavior generator does not ac
 | `--official-tags` | also patch lines naming P+ official tags |
 | `--no-convert` | only patch existing registries |
 | `--no-patch` | only convert packs that have no registry |
+| `--keep-offsets` | when patching, leave every registry's offsets and furniture as they are (no [placement](#placement)) |
 | `--skip-pack NAME` | leave this SLAL json alone: not converted, its registry not patched; repeatable |
 | `--skip-registry NAME` | leave this registry (.slr name or path) alone; repeatable |
 | `--reconvert NAME` | convert a SLAL json (file name or stem), or a whole mod, even though a registry covers it |
