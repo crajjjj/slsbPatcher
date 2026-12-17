@@ -63,9 +63,10 @@ empty mod that receives what it writes.
 5. **Run it.** Pick `slsbPatcher` in the drop-down and press *Run*. The window opens, finds the
    MO2 it is installed in, reads the profile MO2 has selected, and previews at once. Look at
    the report, untick what you want left alone, press the big **Run** button, then **close
-   slsbPatcher**. It writes into the game's Data folder through MO2, which puts the files in
-   `slsbPatcher Output` (in `overwrite`, without step 4's setting). If the report says packs
-   were converted, run Pandora (or Nemesis) afterwards.
+   slsbPatcher**. It reads step 4's setting and writes into `slsbPatcher Output` itself (into
+   `overwrite` without the setting). It never writes through the game's Data folder: under MO2,
+   writing a file there that a mod already has would change that mod's own copy. If the report
+   says packs were converted, run Pandora (or Nemesis) afterwards.
 
 **Keep your conversion mods and SLAL packs enabled.** The output holds only the files that
 changed (the patched registries, new conversions) and lays them over the originals; with the

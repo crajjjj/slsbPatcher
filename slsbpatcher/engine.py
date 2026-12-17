@@ -306,13 +306,25 @@ def selected_logs(found: Scan, options: Options) -> actionlog.ActionLogs:
     return actionlog.build_logs(files, options.official_tags)
 
 
-def out_is_usable(out: Path) -> bool:
-    """An output folder may be replaced only when it is empty or an earlier slsbPatcher output.
+def _in_game_data(out: Path) -> bool:
+    return any(gamedata.is_game_data(folder) for folder in (out, *out.parents))
 
-    The game's Data folder is usable too: it is written into, never replaced (see `_write_output`).
+
+def out_is_usable(out: Path) -> bool:
+    """Whether slsbPatcher may write its output into this folder.
+
+    Yes when it is missing, empty (an MO2 mod holding only its meta.ini counts), an earlier
+    slsbPatcher output, MO2's overwrite, or the game's Data folder when MO2 is not running this
+    program. Never the game's Data folder under MO2: writing a file there that a mod already has
+    changes that mod's own copy.
     """
-    return (not out.exists() or not any(out.iterdir()) or gamedata.is_game_data(out)
-            or (out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]).is_file())
+    if gamedata.under_mo2_vfs() and _in_game_data(out):
+        return False
+    if not out.exists() or (out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]).is_file():
+        return True
+    if all(entry.name.lower() == "meta.ini" for entry in out.iterdir()):
+        return True
+    return gamedata.is_game_data(out) or (out.name.lower() == "overwrite" and gamedata.is_mo2_instance(out.parent))
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:
@@ -320,36 +332,35 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
 
 
 def _remove_stale(out: Path, files: set[str]) -> None:
-    """Delete what the previous run wrote into the game's Data folder and this one does not.
+    """Delete what the previous run wrote into `out` and this one does not, by its manifest.
 
-    Started from MO2, those files sit in overwrite or in the mod MO2 sends the program's files
-    to; that is the folder holding the previous run's manifest, so only files in it go.
+    Nothing else in the folder is touched: an MO2 mod's meta.ini, or other programs' files in
+    overwrite or in the game's Data folder, stay.
     """
     marker = out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]
     try:
         previous = set(json.loads(marker.read_text(encoding="utf-8")).get("files", []))
     except (OSError, ValueError, AttributeError):
         return
-    held = gamedata.real_path(marker) if gamedata.under_mo2_vfs() else marker
-    if held is None:
-        return
-    home = held.parent.parent
     for rel in sorted(previous - files):
-        path = home.joinpath(*rel.split("/"))
+        path = out.joinpath(*rel.split("/"))
         if path.is_file():
             path.unlink()
+            for folder in path.parents:  # folders the removal left empty
+                if folder == out or any(folder.iterdir()):
+                    break
+                folder.rmdir()
 
 
 def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes]) -> None:
     out = options.out.resolve()
     if not out_is_usable(out):
+        if gamedata.under_mo2_vfs() and _in_game_data(out):
+            raise RuntimeError(f"{out} is in the game's Data folder: under MO2, writing there changes other mods' files. "
+                               f"Leave the output folder empty in the options, or pick a mod folder")
         raise RuntimeError(f"{out} is not empty and is not an slsbPatcher output; pick another output folder")
-    if gamedata.is_game_data(out):
-        _remove_stale(out, set(out_files))
-    else:
-        if out.exists():
-            shutil.rmtree(out)
-        out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    _remove_stale(out, set(out_files))
     for rel, content in sorted(out_files.items()):
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -636,8 +647,12 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
     elif o.out:
         lines.append(f"  Wrote {_plural(o.written, 'file')} to {o.out}")
         if gamedata.is_game_data(o.out):
-            lines.append("  Started from MO2, that is MO2's overwrite, or the mod this executable creates files in. Keep it "
-                         "enabled at the highest priority.")
+            lines.append("  That is the game's Data folder: the files went in beside everything else there.")
+        elif o.out.name.lower() == "overwrite" and gamedata.is_mo2_instance(o.out.parent):
+            lines.append("  That is MO2's overwrite. To keep it apart, set this executable's \"Create files in mod instead "
+                         "of overwrite\" to an empty mod at the highest priority.")
+        elif gamedata.is_mo2_instance(o.out.parent.parent):
+            lines.append("  That is the MO2 mod this executable creates files in: keep it enabled at the highest priority.")
         else:
             lines.append("  Install that folder as a mod with the highest priority (MO2: bottom of the left pane).")
         lines.append("  Keep the mods it was made from enabled: the output holds only the files that changed.")

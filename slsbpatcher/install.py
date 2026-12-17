@@ -1,9 +1,9 @@
 """Where slsbPatcher is installed, and the defaults that follow from it.
 
 Installed as a mod in an MO2 instance (`<MO2>/mods/slsbPatcher/slsbPatcher.exe`), it reads that
-instance's selected profile. Started from MO2, it writes its result into the game's Data folder,
-so MO2 puts it where every tool's files go: overwrite, or the mod the executable is set to create
-files in. Started outside MO2, it writes the mod `<MO2>/mods/slsbPatcher Output`. Anywhere else
+instance's selected profile. Started from MO2, it writes its result into the mod MO2 sends the
+executable's files to ("Create files in mod instead of overwrite"), or into overwrite, by real
+path. Started outside MO2, it writes the mod `<MO2>/mods/slsbPatcher Output`. Anywhere else
 nothing is chosen for you.
 """
 from __future__ import annotations
@@ -49,18 +49,21 @@ def default_inputs() -> list[Path]:
     return [instance.folder] if instance else []
 
 
-def mo2_data() -> Path | None:
-    """The game's Data folder as MO2 shows it, when MO2 started this program."""
+def mo2_output() -> Path | None:
+    """Started from MO2: the real folder MO2 sends this executable's files to (its output mod, or
+    overwrite). Never the game's Data folder: a file written there that some mod already has
+    changes that mod's own copy."""
     instance = mo2()
-    if not (instance and instance.game and instance.game.is_dir() and gamedata.under_mo2_vfs()):
+    folder = tool_folder()
+    if not (instance and folder and gamedata.under_mo2_vfs()):
         return None
-    return next((p for p in instance.game.iterdir() if p.is_dir() and p.name.lower() == "data"), None)
+    return gamedata.mo2_output_folder(instance, folder / Path(sys.executable).name)
 
 
 def default_out() -> Path:
-    data = mo2_data()
-    if data:
-        return data
+    started = mo2_output()
+    if started:
+        return started
     instance = mo2()
     if instance:
         return instance.mods / OUTPUT_MOD
@@ -81,9 +84,10 @@ def describe() -> str:
     if not instance:
         return ""
     head = f"Installed in the MO2 instance {instance.folder}: it reads the selected profile ({instance.selected_profile()})"
-    if mo2_data():
-        return (f"{head} and, started from MO2, writes into the game's Data folder. MO2 puts the result in overwrite, "
-                f"or in the mod this executable is set to create files in (MO2: Executables, \"Create files in mod "
-                f"instead of overwrite\"). After a run, close slsbPatcher.")
+    started = mo2_output()
+    if started:
+        where = "overwrite" if started == instance.overwrite else f"the mod \"{started.name}\""
+        return (f"{head} and writes into {where}, where MO2 sends this executable's files (MO2: Executables, "
+                f"\"Create files in mod instead of overwrite\"). After a run, close slsbPatcher.")
     return (f"{head} and writes the mod \"{OUTPUT_MOD}\". After a run, close slsbPatcher; MO2 then lists that mod. "
             f"Enable it and keep it at the bottom.")

@@ -23,6 +23,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 
 OUTPUT_MARKER = ("slsbPatcher", "manifest.json")  # inside our own output; that layer is skipped
 
@@ -235,9 +236,41 @@ def mo2_instance_of(path: Path) -> Mo2Instance | None:
     return None
 
 
+def is_mo2_instance(folder: Path) -> bool:
+    return _child(folder, "ModOrganizer.ini") is not None
+
+
 def is_game_data(folder: Path) -> bool:
     """The game's Data folder (as MO2's VFS shows it, or the real one): never replaced whole."""
     return _child(folder, "Skyrim.esm") is not None
+
+
+def mo2_output_folder(instance: Mo2Instance, exe: Path) -> Path:
+    """Where MO2 puts the files of the executable entry that runs `exe` (its real path).
+
+    The mod its "Create files in mod instead of overwrite" names (the profile's
+    [custom_overwrites], keyed by the entry's title), else overwrite. A program MO2 runs must
+    write there itself, by real path: writing a file that some mod already has through the
+    game's Data folder changes that mod's own copy in place.
+    """
+    target = str(exe.resolve()).replace("\\", "/").lower()
+    executables = instance.ini.get("customExecutables", {})
+    titles = [executables.get(key[:-len("binary")] + "title", "") for key, value in executables.items()
+              if key.endswith("\\binary") and value.replace("\\", "/").lower() == target]
+    profile = _child(instance.profiles, instance.selected_profile())
+    settings = _child(profile, "settings.ini") if profile else None
+    if titles and settings:
+        parser = configparser.RawConfigParser(strict=False, interpolation=None)
+        parser.optionxform = str
+        try:
+            parser.read(settings, encoding="utf-8-sig")
+            overwrites = {unquote(k): _ini_value(v) for k, v in parser.items("custom_overwrites")}
+        except (configparser.Error, UnicodeDecodeError):
+            overwrites = {}
+        mod = next((overwrites[t] for t in titles if overwrites.get(t)), "")
+        if mod:
+            return _child(instance.mods, mod) or instance.mods / mod
+    return instance.overwrite
 
 
 def instance_of_data(path: Path, cwd: Path | None = None) -> tuple[Mo2Instance, Path] | None:

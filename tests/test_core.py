@@ -497,31 +497,56 @@ class Mo2Tests(unittest.TestCase):
                              ["Other.esp", "SKSE/SexLab/Registry/A.slr", "Skyrim.esm", "slsbPatcher/manifest.json"])
             self.assertEqual(engine.zip_path(data), data / "slsbPatcher" / "slsbPatcher Output.zip")
 
-    def test_stale_files_go_only_from_the_folder_holding_the_previous_output(self):
+    def test_output_follows_the_executable_entry(self):
+        """MO2's "Create files in mod instead of overwrite" for the entry that runs the exe, else overwrite."""
+        with tempfile.TemporaryDirectory() as tmp:
+            mo2 = Path(tmp, "MO2")
+            mo2.mkdir()
+            exe = mo2 / "mods" / "slsbPatcher" / "slsbPatcher.exe"
+            (mo2 / "ModOrganizer.ini").write_text(
+                "[General]\nselected_profile=@ByteArray(Main)\n[customExecutables]\nsize=1\n"
+                "1\\binary=" + str(exe).replace("\\", "/") + "\n1\\title=SLSB Patcher\n", encoding="utf-8")
+            (mo2 / "profiles" / "Main").mkdir(parents=True)
+            (mo2 / "mods" / "Out").mkdir(parents=True)
+            instance = gamedata.Mo2Instance.read(mo2)
+            self.assertEqual(gamedata.mo2_output_folder(instance, exe), mo2 / "overwrite")
+            (mo2 / "profiles" / "Main" / "settings.ini").write_text(
+                "[custom_overwrites]\nSLSB%20Patcher=Out\n", encoding="utf-8")
+            self.assertEqual(gamedata.mo2_output_folder(instance, exe), mo2 / "mods" / "Out")
+            self.assertEqual(gamedata.mo2_output_folder(instance, exe.with_name("slsbPatcher-cli.exe")), mo2 / "overwrite")
+
+    def test_never_writes_through_data_under_mo2(self):
+        """A file written through MO2's Data folder that a mod already has changes that mod's copy."""
         from unittest import mock
         from slsbpatcher import engine
         with tempfile.TemporaryDirectory() as tmp:
-            mo2 = Path(tmp, "MO2")
-            game = mo2 / "Game Root"
-            mo2.mkdir()
-            (mo2 / "ModOrganizer.ini").write_text(
-                "[General]\ngamePath=@ByteArray(" + str(game).replace("\\", "\\\\") + ")\n"
-                "selected_profile=@ByteArray(Main)\n", encoding="utf-8")
-            (mo2 / "profiles" / "Main").mkdir(parents=True)
-            (mo2 / "profiles" / "Main" / "modlist.txt").write_text("+Out\n+Pack\n", encoding="utf-8")
-            manifest = json.dumps({"files": ["SKSE/SexLab/Registry/Old.slr"]})
-            for folder in (mo2 / "mods" / "Out", game / "Data"):  # the mod, and Data as MO2's VFS shows it
-                (folder / "slsbPatcher").mkdir(parents=True)
-                (folder / "slsbPatcher" / "manifest.json").write_text(manifest, encoding="utf-8")
-                (folder / "SKSE" / "SexLab" / "Registry").mkdir(parents=True)
-                (folder / "SKSE" / "SexLab" / "Registry" / "Old.slr").write_bytes(b"old")
-            (mo2 / "mods" / "Pack" / "SKSE" / "SexLab" / "Registry").mkdir(parents=True)
-            (mo2 / "mods" / "Pack" / "SKSE" / "SexLab" / "Registry" / "Old.slr").write_bytes(b"pack's own")
-            (game / "Data" / "Skyrim.esm").write_bytes(b"game")
+            data = Path(tmp, "Game Root", "Data")
+            data.mkdir(parents=True)
+            (data / "Skyrim.esm").write_bytes(b"game")
+            options = engine.Options(inputs=[], out=data)
             with mock.patch.object(gamedata, "under_mo2_vfs", return_value=True):
-                engine._remove_stale(game / "Data", set())
-            self.assertFalse((mo2 / "mods" / "Out" / "SKSE" / "SexLab" / "Registry" / "Old.slr").exists())
-            self.assertTrue((mo2 / "mods" / "Pack" / "SKSE" / "SexLab" / "Registry" / "Old.slr").exists())
+                self.assertFalse(engine.out_is_usable(data))
+                self.assertFalse(engine.out_is_usable(data / "slsbPatcher Output"))
+                with self.assertRaises(RuntimeError):
+                    engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/A.slr": b"a"})
+            self.assertEqual(sorted(p.name for p in data.iterdir()), ["Skyrim.esm"])
+
+    def test_output_mod_keeps_its_meta_ini(self):
+        """An MO2 mod made for the output is written into, its meta.ini kept, stale files removed."""
+        from slsbpatcher import engine
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "slsbPatcher Output")
+            out.mkdir()
+            (out / "meta.ini").write_text("[General]\n", encoding="utf-8")
+            options = engine.Options(inputs=[], out=out)
+            self.assertTrue(engine.out_is_usable(out))
+            engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/A.slr": b"a",
+                                                                    "meshes/x/FNIS_B_List.txt": b"b"})
+            engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/A.slr": b"a2"})
+            self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob("*")),
+                             ["SKSE", "SKSE/SexLab", "SKSE/SexLab/Registry", "SKSE/SexLab/Registry/A.slr", "meta.ini",
+                              "slsbPatcher", "slsbPatcher/manifest.json"])
+            self.assertFalse(engine.out_is_usable(Path(tmp)))  # holds a folder that is not an output
 
     def test_started_from_mo2_finds_its_real_folder(self):
         """MO2 runs an exe that lives in a mod from the virtual Data folder; its home is the mod."""
