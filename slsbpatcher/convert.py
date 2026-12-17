@@ -153,7 +153,10 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
                     if event:
                         position["event"] = [event]
                     options.pop("foot_ik_disable", None)
-                    options.pop("fnis_opts", None)
+                    # The pack's own FNIS options: the script restores the unusual ones itself,
+                    # but drops `a`, so a stage the pack plays once would loop.
+                    if any(o.lower() == "a" for o in options.pop("fnis_opts", None) or []):
+                        options["fnis_opts"] = ["a"]
                     position["anim_obj"] = ""
                     position["tags"] = []
                     position["offset"] = _zero()
@@ -263,7 +266,10 @@ _OPTIONS = re.compile(r"^(\S+) -(\S+) (.*)$")
 
 
 def _drop_md(module_out: Path) -> None:
-    """SB3 writes `-md` into every FNIS line; SB2 did not, and the script appends it."""
+    """SB3 writes `-md` into every FNIS line; SB2 did not, and the script appends it.
+
+    Also drops a repeated option: a timed stage the pack plays once gets `a` twice.
+    """
     for path in module_out.rglob("*"):
         name = path.name.lower()
         if not (path.is_file() and name.startswith("fnis_") and name.endswith("_list.txt")):
@@ -272,7 +278,10 @@ def _drop_md(module_out: Path) -> None:
         for line in path.read_text(encoding="utf-8").splitlines():
             match = _OPTIONS.match(line)
             if match:
-                options = [o for o in match.group(2).split(",") if o.lower() != "md"]
+                options = []
+                for option in match.group(2).split(","):
+                    if option.lower() != "md" and option.lower() not in map(str.lower, options):
+                        options.append(option)
                 line = f"{match.group(1)} -{','.join(options)} {match.group(3)}" if options else f"{match.group(1)} {match.group(3)}"
             lines.append(line)
         path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))

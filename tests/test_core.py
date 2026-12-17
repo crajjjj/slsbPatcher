@@ -157,9 +157,10 @@ class ConvertHelperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "meshes", "FNIS_X_List.txt")
             path.parent.mkdir(parents=True)
-            path.write_bytes(b"b -md ab12E1 E1.hkx\r\nb -o,md,a,Tn ab12E2 E2.hkx AO\r\n")
+            path.write_bytes(b"b -md ab12E1 E1.hkx\r\nb -o,md,a,Tn ab12E2 E2.hkx AO\r\nb -md,a,Tn,a ab12E3 E3.hkx\r\n")
             convert._drop_md(Path(tmp))
-            self.assertEqual(path.read_bytes(), b"b ab12E1 E1.hkx\r\nb -o,a,Tn ab12E2 E2.hkx AO\r\n")
+            self.assertEqual(path.read_bytes(),
+                             b"b ab12E1 E1.hkx\r\nb -o,a,Tn ab12E2 E2.hkx AO\r\nb -a,Tn ab12E3 E3.hkx\r\n")
 
     def test_keep_stage_ids(self):
         def scene(stage_ids, events):
@@ -210,7 +211,8 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"]])
         self.assertEqual(positions[0], {"event": ["P_S_A1_S1"], "anim_obj": "", "tags": [],
                                         "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0},
-                                        "slal_opts": {"event_name": "P_S_A1_S1"}})
+                                        "slal_opts": {"event_name": "P_S_A1_S1", "fnis_opts": ["a"]}})
+        self.assertEqual(positions[1]["slal_opts"], {"event_name": "P_S_A2_S1"})
         self.assertEqual(out["stages"][0]["tags"], ["billyy", "rough", "leg up"])
         self.assertEqual(out["stages"][0]["extra"], {"fixed_len": 0.0, "nav_text": ""})
         self.assertEqual((out["tags"], out["private"]), ([], False))

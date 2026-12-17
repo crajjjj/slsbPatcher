@@ -250,6 +250,8 @@ running the dev environment:
 * With an earlier conversion (installed, or given with `--update`), stage ids are kept as well
   as scene ids, so per-stage settings saved in P+ survive.
 * Any json with a `slate.actionlog` list is an action log, whatever its file name.
+* An animation the pack's own FNIS list plays once (`-a`) still plays once. The script drops
+  that option, so the animation looped.
 * The three [placement](#placement) rules the script leaves out are applied, as Scene Builder
   3's own SLAL import does.
 
