@@ -34,7 +34,8 @@ def start(mode: str) -> None:
     logger.setLevel(logging.DEBUG)
     instance = install.mo2()
     logger.info("slsbPatcher %s (%s), %s", __version__, mode, " ".join(sys.argv[1:]) or "no arguments")
-    logger.info("installed in MO2: %s; started from MO2: %s", instance.folder if instance else "no", gamedata.under_mo2_vfs())
+    logger.info("installed in MO2: %s; started from MO2: %s; runs from %s (home %s)", instance.folder if instance else "no",
+                gamedata.under_mo2_vfs(), Path(sys.executable).parent, install.tool_folder())
     previous = sys.excepthook
 
     def hook(kind, value, tb):

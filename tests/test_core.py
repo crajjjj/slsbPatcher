@@ -474,6 +474,27 @@ class Mo2Tests(unittest.TestCase):
             self.assertEqual(winners, {"SKSE/SexLab/Registry/A.slr": ("PackA", b"pack"),
                                        "SKSE/SexLab/Registry/Real.slr": ("(game Data)", b"real")})
 
+    def test_started_from_mo2_finds_its_real_folder(self):
+        """MO2 runs an exe that lives in a mod from the virtual Data folder; its home is the mod."""
+        with tempfile.TemporaryDirectory() as tmp:
+            mo2 = Path(tmp, "nefaram")
+            game = mo2 / "Game Root"
+            mo2.mkdir()
+            (mo2 / "ModOrganizer.ini").write_text(
+                "[General]\ngamePath=@ByteArray(" + str(game).replace("\\", "\\\\") + ")\n"
+                "selected_profile=@ByteArray(Main)\n", encoding="utf-8")
+            (mo2 / "profiles" / "Main").mkdir(parents=True)
+            (mo2 / "profiles" / "Main" / "modlist.txt").write_text(
+                "+slsbPatcher\n+SLSB Patcher for SLP\n-[7380] slsbPatcher\n", encoding="utf-8")
+            for mod in ("slsbPatcher", "SLSB Patcher for SLP", "[7380] slsbPatcher"):
+                (mo2 / "mods" / mod).mkdir(parents=True)
+                (mo2 / "mods" / mod / "slsbPatcher.exe").write_bytes(b"")
+            (game / "Data").mkdir(parents=True)
+            virtual = game / "Data" / "slsbPatcher.exe"  # where the program sees itself
+            self.assertEqual(gamedata.real_mod_folder(virtual), (mo2 / "mods" / "slsbPatcher").resolve())
+            self.assertEqual(gamedata.mo2_instance_of(gamedata.real_mod_folder(virtual)).folder, mo2)
+            self.assertIsNone(gamedata.real_mod_folder(Path(tmp, "elsewhere", "slsbPatcher.exe")))
+
 
 class GameDataTests(unittest.TestCase):
     def test_layers_and_winners(self):

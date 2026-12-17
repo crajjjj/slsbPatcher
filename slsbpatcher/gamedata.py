@@ -235,6 +235,44 @@ def mo2_instance_of(path: Path) -> Mo2Instance | None:
     return None
 
 
+def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:
+    """Where a program MO2 started from a mod really is, given where it sees itself.
+
+    MO2 runs an exe that lives in a mod from the exe's place in the virtual game Data folder,
+    so the program finds itself in `<game>/Data`. Files it then writes beside itself land in
+    MO2's overwrite. This finds the instance whose game Data folder that is (looking above
+    that folder, above the working folder and among the global instances) and returns the
+    folder of the enabled mod, highest priority first, that holds the exe.
+    """
+    virtual_exe = virtual_exe.resolve()
+    candidates = list(virtual_exe.parents)[:6] + (list(cwd.resolve().parents)[:6] if cwd else [])
+    if cwd:
+        candidates.insert(0, cwd.resolve())
+    local = os.environ.get("LOCALAPPDATA")
+    if local and Path(local, "ModOrganizer").is_dir():  # global instances
+        candidates += sorted(p for p in Path(local, "ModOrganizer").iterdir() if p.is_dir())
+    seen = set()
+    for folder in candidates:
+        if folder in seen:
+            continue
+        seen.add(folder)
+        instance = Mo2Instance.read(folder)
+        data = _child(instance.game, "Data") if instance and instance.game else None
+        if data is None:
+            continue
+        try:
+            rel = virtual_exe.parent.relative_to(data.resolve())
+        except ValueError:
+            continue
+        for layer in reversed(mo2_layers(instance.folder) or []):  # highest priority first
+            if layer.game:
+                continue
+            home = _child(layer.root, *rel.parts)
+            if home and _child(home, virtual_exe.name):
+                return home
+    return None
+
+
 def mo2_layers(folder: Path) -> list[Layer] | None:
     """The layers of an MO2 profile or instance folder, lowest priority first, or None."""
     profile = folder if _child(folder, "modlist.txt") else None

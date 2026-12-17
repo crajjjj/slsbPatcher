@@ -17,10 +17,20 @@ OUTPUT_MOD = "slsbPatcher Output"
 SETTINGS = "slsbPatcher.settings.json"
 
 
+@lru_cache(maxsize=1)
 def tool_folder() -> Path | None:
-    """The folder of slsbPatcher.exe; SLSBPATCHER_HOME stands in for it when run from source."""
+    """The folder of slsbPatcher.exe; SLSBPATCHER_HOME stands in for it when run from source.
+
+    Started from MO2, the exe sees itself in the game's Data folder, where anything written
+    beside it would land in MO2's overwrite; its real folder is the mod that holds it.
+    """
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        exe = Path(sys.executable).resolve()
+        if gamedata.under_mo2_vfs():
+            real = gamedata.real_mod_folder(exe, Path.cwd())
+            if real:
+                return real
+        return exe.parent
     home = os.environ.get("SLSBPATCHER_HOME")
     return Path(home).resolve() if home else None
 
