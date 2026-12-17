@@ -77,9 +77,10 @@ action log or pack. On a re-run it replaces its files and deletes the ones the e
 and this one does not, only from the mod holding that earlier output. Keep the SLAL packs
 installed: conversions use their animation files.
 
-To **update slsbPatcher**, install the new zip over the `slsbPatcher` mod (MO2: *Replace*). The
-executable entry keeps working; the ticks you made and the log stay (`slsbPatcher.settings.json`
-and `slsbPatcher.log` live in the `slsbPatcher` mod folder). To **undo** everything slsbPatcher
+To **update slsbPatcher**, install the new zip over the `slsbPatcher` mod and choose *Merge*. The
+executable entry keeps working, and your ticks, the animations you left out and the log stay
+(`slsbPatcher.settings.json` and `slsbPatcher.log` live in the `slsbPatcher` mod folder; *Replace*
+would delete them). To **undo** everything slsbPatcher
 did, untick `slsbPatcher Output`. To **remove** it, delete the two mods and the executable entry.
 
 Started outside MO2 (the exe double-clicked in its mod folder), it writes the mod
