@@ -48,6 +48,7 @@ class Options:
     dry_run: bool = False
     skip_packs: list[str] = field(default_factory=list)       # SLAL json names (or stems) to leave alone
     skip_registries: list[str] = field(default_factory=list)  # registry paths or file names to leave alone
+    skip_animations: list[str] = field(default_factory=list)  # animation names (or * patterns) left out of conversions
 
 
 @dataclass
@@ -363,12 +364,16 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
             continue
         reconvert = item.matches(options.reconvert)
         if item.covered and not reconvert:
-            if item.covered < len(item.animations):
-                missing = [name for name, events in item.animations if not events & all_events]
+            missing = [name for name, events in item.animations
+                       if not events & all_events and not convert.left_out(name, options.skip_animations)]
+            if missing:
                 outcome.partial.append(Partial(item.winner.path.name, item.winner.layer.name, item.covered,
                                                len(item.animations), missing))
             continue
         if not options.convert or not item.animations:
+            continue
+        if all(convert.left_out(name, options.skip_animations) for name, _ in item.animations):
+            outcome.left_alone_packs.append(item.winner.path.name)  # every animation is left out
             continue
         layer_index = next(i for i, layer in enumerate(data.layers) if layer is item.winner.layer)
         job = to_convert.setdefault(layer_index, convert.Job(item.winner.layer, []))
@@ -435,7 +440,8 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         exe = scenebuilder.find(options.scene_builder)
         work = Path(tempfile.mkdtemp(prefix="slsbpatcher-"))
         try:
-            result = convert.run(list(to_convert.values()), data, work, exe, previous, logs.files, options.author)
+            result = convert.run(list(to_convert.values()), data, work, exe, previous, logs.files, options.author,
+                                 options.skip_animations)
             taken = {rel.lower() for rel in out_files}
             for rel, path in result.files.items():
                 if rel.lower() in taken:
@@ -549,6 +555,9 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
             groups.setdefault(p.module, []).append(p)
         for mod, items in groups.items():
             lines.append(f"      {mod}: {', '.join(p.slr_rel.rsplit('/', 1)[-1] for p in items)}")
+        left = sum(len(p.left_out) for p in o.produced)
+        if left:
+            lines.append(f"    {_plural(left, 'animation')} left out (unticked; listed in the details).")
         if reconverted:
             lines.append("    A re-conversion takes its tags only from the logs read in this run.")
     elif o.would_convert:
@@ -617,6 +626,8 @@ def _details(o: Outcome, data: gamedata.GameData, replaced: dict[int, str]) -> l
         lines.append(f"  {name}: left alone (unticked)")
     for p in o.produced:
         lines.append(f"  converted {p.json_name} ({p.module}) -> {p.slr_rel}, {len(p.scenes)} scenes")
+        if p.left_out:
+            lines.append(f"      left out: {', '.join(p.left_out)}")
     for name, mod in o.would_convert:
         lines.append(f"  would convert {name} ({mod})")
     for p in o.partial:

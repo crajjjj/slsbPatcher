@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, actionlog, engine, gamedata, install, runlog, scenebuilder
+from . import __version__, actionlog, convert, engine, gamedata, install, runlog, scenebuilder
 
 CHECKED, UNCHECKED, MIXED = "☑", "☐", "▣"
 REPO = "https://github.com/crajjjj/slsbPatcher"
@@ -135,6 +135,7 @@ class App:
         self.skip_logs = set(s.get("skip_logs", []))
         self.skip_packs = set(s.get("skip_packs", []))
         self.skip_registries = set(s.get("skip_registries", []))
+        self.skip_animations: list[str] = list(s.get("skip_animations", []))  # names, or * patterns
         self.reconvert = set(s.get("reconvert", []))
         self.update_dirs = [Path(p) for p in s.get("update", [])]
         self.out = s.get("out", str(install.default_out()))
@@ -222,6 +223,7 @@ class App:
                                              ("count", "Animations", 86, False, "e"), ("status", "What happens", 330, True, "w")))
         self.packs_tree.bind("<Button-1>", lambda e: self._on_click(e, self.packs_tree, self._pack_on, self._set_pack))
         self.packs_tree.bind("<Button-3>", self._pack_menu)
+        self.packs_tree.bind("<Double-1>", self._pack_double_click)
         self.packs_tree.bind("<space>", lambda e: self._toggle_selected(self.packs_tree, self._pack_on, self._set_pack))
         vpanes.add(packs, weight=3)
 
@@ -430,11 +432,31 @@ class App:
             menu.add_checkbutton(label="Re-convert (build its registry again, replacing the old one)", variable=var,
                                  state="normal" if item.covered else "disabled",
                                  command=lambda: self._set_reconvert(item.winner.path.name.lower(), var.get()))
+            menu.add_command(label="Choose animations...", command=lambda: self._choose_animations(item))
             path = item.winner.path
         else:
             path = self.scanned.registries[row.reg_index].winner.path
         menu.add_command(label="Open containing folder", command=lambda: _open_folder(path))
         menu.tk_popup(event.x_root, event.y_root)
+
+    def _choose_animations(self, item: engine.SlalJson) -> None:
+        if AnimationsDialog(self, item).changed:
+            self._remember()
+            self._fill_lists()
+            self._stale()
+
+    def _pack_double_click(self, event):
+        tree = self.packs_tree
+        iid = tree.identify_row(event.y)
+        if not iid or tree.identify_column(event.x) == "#1" or not self.scanned:
+            return None
+        row = next(r for r in self.rows if r.key == iid)
+        if row.json_index is not None:
+            self._choose_animations(self.scanned.slal[row.json_index])
+        return "break"
+
+    def _left_out(self, item: engine.SlalJson) -> int:
+        return sum(convert.left_out(name, self.skip_animations) for name, _ in item.animations)
 
     def _log_menu(self, event) -> None:
         tree = self.logs_tree
@@ -555,20 +577,27 @@ class App:
         item = found.slal[row.json_index]
         name = item.winner.path.name.lower()
         produced = next((p for p in o.produced if p.json_name.lower() == name), None) if o else None
+        left = self._left_out(item)
+        left_text = f", {_count(left, 'animation')} left out" if left else ""
+        converting = self.convert and (not item.covered or name in self.reconvert)
+        if converting and item.animations and left == len(item.animations):
+            return "every animation left out: not converted", "off"
         if item.covered and name in self.reconvert and self.convert:
             if produced:
-                return f"re-converted: {_count(len(produced.scenes), 'scene')}, replaces its registry", "reconvert"
-            return "re-convert: replaces its registry", "reconvert"
+                return f"re-converted: {_count(len(produced.scenes), 'scene')}{left_text}, replaces its registry", "reconvert"
+            return f"re-convert: replaces its registry{left_text}", "reconvert"
         if not item.covered:
             if not item.animations:
                 return "no animations", "off"
             if not self.convert:
                 return "no registry (converting is off)", "warn"
             if produced:
-                return f"converted: {_count(len(produced.scenes), 'scene')}", "convert"
-            return "no registry: converted", "convert"
+                return f"converted: {_count(len(produced.scenes), 'scene')}{left_text}", "convert"
+            return f"no registry: converted{left_text}", "convert"
         text, tag = self._registry_status(found.registries[item.main_registry()].winner.rel)
-        missing = len(item.animations) - item.covered
+        partial = next((p for p in o.partial if p.json_name.lower() == name), None) if o else None
+        # Animations left out on purpose are not missing (the preview leaves them out of `partial`).
+        missing = len(partial.missing) if partial else (0 if o else len(item.animations) - item.covered)
         if missing:
             text += f"; {missing} animations in no registry"
             tag = "warn" if tag == "on" else tag
@@ -612,8 +641,11 @@ class App:
                 continue
             shown += 1
             on = self._pack_on(row.key)
+            count = row.count
+            if row.json_index is not None and (left := self._left_out(self.scanned.slal[row.json_index])):
+                count = f"{int(row.count) - left} of {row.count}"
             tree.insert("", "end", iid=row.key, tags=(tag if on else "off",),
-                        values=(CHECKED if on else UNCHECKED, shown, row.name, row.mod, row.count, status))
+                        values=(CHECKED if on else UNCHECKED, shown, row.name, row.mod, count, status))
         self._restore(tree, state)
         self._heading_tick(tree, self._pack_on)
         on_count = sum(self._pack_on(r.key) for r in self.rows)
@@ -747,7 +779,8 @@ class App:
             reconvert=sorted(self.reconvert),
             update=list(self.update_dirs), author=self.author.strip() or None,
             scene_builder=self.scene_builder.strip() or None, zip=self.zip, dry_run=dry_run,
-            skip_packs=sorted(self.skip_packs), skip_registries=sorted(self.skip_registries))
+            skip_packs=sorted(self.skip_packs), skip_registries=sorted(self.skip_registries),
+            skip_animations=list(self.skip_animations))
 
     def _scan_key(self) -> tuple:
         return tuple(str(p) for p in self.inputs), tuple(str(p) for p in self.extra_logs)
@@ -878,6 +911,7 @@ class App:
             "inputs": [str(p) for p in self.inputs], "logs": [str(p) for p in self.extra_logs],
             "skip_logs": sorted(self.skip_logs), "skip_packs": sorted(self.skip_packs),
             "skip_registries": sorted(self.skip_registries), "reconvert": sorted(self.reconvert),
+            "skip_animations": list(self.skip_animations),
             "update": [str(p) for p in self.update_dirs], "out": self.out, "zip": self.zip, "patch": self.patch,
             "placement": self.placement, "convert": self.convert, "official_tags": self.official,
             "author": self.author, "scene_builder": self.scene_builder})
@@ -1157,6 +1191,122 @@ class OptionsDialog(tk.Toplevel):
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
         app._remember()
         self.result = "scan" if rescan else ("preview" if changed else None)
+        self.destroy()
+
+
+class AnimationsDialog(tk.Toplevel):
+    """The animations of one SLAL json: untick one to leave it out of the conversion."""
+
+    def __init__(self, app: App, item: engine.SlalJson):
+        super().__init__(app.root, bg=app.colors["bg"])
+        self.app = app
+        self.changed = False
+        self.names = [name for name, _ in item.animations]
+        self.left = {convert.animation_key(n) for n in self.names if convert.left_out(n, app.skip_animations)}
+        self.search_var = tk.StringVar()
+        self.search_var.trace_add("write", lambda *_: self._fill())
+        self.title(f"Animations of {item.winner.path.name}")
+        self.transient(app.root)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+
+        body = ttk.Frame(self, padding=(14, 12, 14, 4))
+        body.grid(row=0, column=0, sticky="nsew")
+        body.columnconfigure(0, weight=1)
+        body.rowconfigure(1, weight=1)
+        top = ttk.Frame(body)
+        top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        note = "Untick an animation to leave it out of the conversion: it gets no scene, no FNIS entry and no behavior."
+        if item.covered and item.winner.path.name.lower() not in app.reconvert:
+            note += ("\nThis pack already has a registry, which is patched as it is. The choice applies when the pack "
+                     "is converted (Re-convert in its menu).")
+        ttk.Label(top, text=note, style="Muted.TLabel", justify="left", wraplength=600).pack(anchor="w")
+        search = ttk.Frame(top)
+        search.pack(anchor="w", pady=(8, 0))
+        ttk.Entry(search, textvariable=self.search_var, width=40, font=UI).pack(side="left", ipady=2)
+        ttk.Label(search, text=" ⌕", font=("Segoe UI", 12)).pack(side="left")
+        self.tree = app._tree(body, (("tick", "", 34, False, "center"), ("name", "Animation", 480, True, "w")))
+        c = app.colors
+        self.tree.tag_configure("off", foreground=c["off"])
+        self.tree.tag_configure("on", foreground=c["text"])
+        self.tree.bind("<Button-1>", self._click)
+        self.tree.bind("<space>", self._toggle_selected)
+
+        footer = ttk.Frame(self, padding=(14, 8, 14, 12))
+        footer.grid(row=1, column=0, sticky="ew")
+        self.count = ttk.Label(footer, style="Muted.TLabel")
+        self.count.pack(side="left")
+        ttk.Button(footer, text="Cancel", command=self.destroy, width=12).pack(side="right")
+        ttk.Button(footer, text="OK", command=self._ok, width=12).pack(side="right", padx=(0, 6))
+        ttk.Button(footer, text="Untick shown", command=lambda: self._set_shown(False), width=14).pack(side="right", padx=(0, 18))
+        ttk.Button(footer, text="Tick shown", command=lambda: self._set_shown(True), width=14).pack(side="right", padx=(0, 6))
+        self._fill()
+        self.minsize(520, 380)
+        self.geometry(f"680x640+{app.root.winfo_rootx() + 80}+{max(app.root.winfo_rooty() + 40, 20)}")
+        self.wait_visibility()  # a grab on a window that is not mapped yet fails
+        self.grab_set()
+        self.wait_window()
+
+    def _on(self, index: int) -> bool:
+        return convert.animation_key(self.names[index]) not in self.left
+
+    def _set(self, index: int, on: bool) -> None:
+        key = convert.animation_key(self.names[index])
+        self.left.discard(key) if on else self.left.add(key)
+
+    def _fill(self) -> None:
+        needle = self.search_var.get().strip().lower()
+        state = App._clear(self.tree)
+        for index, name in enumerate(self.names):
+            if needle and needle not in name.lower():
+                continue
+            on = self._on(index)
+            self.tree.insert("", "end", iid=str(index), tags=("on" if on else "off",),
+                             values=(CHECKED if on else UNCHECKED, name))
+        App._restore(self.tree, state)
+        shown = {self._on(int(iid)) for iid in self.tree.get_children()}
+        self.tree.heading("tick", text=MIXED if len(shown) > 1 else (UNCHECKED if shown == {False} else CHECKED))
+        left = sum(not self._on(i) for i in range(len(self.names)))
+        self.count.configure(text=f"{len(self.names) - left} of {len(self.names)} converted, {left} left out")
+
+    def _click(self, event):
+        if self.tree.identify_column(event.x) != "#1":
+            return None
+        region = self.tree.identify_region(event.x, event.y)
+        if region == "heading":
+            shown = [int(iid) for iid in self.tree.get_children()]
+            on = not all(self._on(i) for i in shown)
+            for index in shown:
+                self._set(index, on)
+        elif region == "cell" and self.tree.identify_row(event.y):
+            index = int(self.tree.identify_row(event.y))
+            self._set(index, not self._on(index))
+        else:
+            return None
+        self._fill()
+        return "break"
+
+    def _toggle_selected(self, _event=None):
+        for iid in self.tree.selection():
+            self._set(int(iid), not self._on(int(iid)))
+        self._fill()
+        return "break"
+
+    def _set_shown(self, on: bool) -> None:
+        """Every animation the search shows (all of them without a search)."""
+        for iid in self.tree.get_children():
+            self._set(int(iid), on)
+        self._fill()
+
+    def _ok(self) -> None:
+        app = self.app
+        mine = {convert.animation_key(name) for name in self.names}
+        # This json's names are written again; other packs' names and any * pattern stay as they are.
+        kept = [p for p in app.skip_animations if "*" in p or convert.animation_key(p) not in mine]
+        kept += sorted({name for name in self.names if convert.animation_key(name) in self.left
+                        and not convert.left_out(name, kept)}, key=str.lower)
+        self.changed = kept != app.skip_animations
+        app.skip_animations = kept
         self.destroy()
 
 

@@ -42,6 +42,9 @@ def _parse_args(argv):
                              "from it not patched; repeatable")
     parser.add_argument("--skip-registry", action="append", default=[], metavar="NAME",
                         help="leave this registry (.slr file name or path) alone; repeatable")
+    parser.add_argument("--skip-anim", action="append", default=[], metavar="NAME",
+                        help="leave this animation (its SLAL name; * matches any text) out of conversions: no scene, "
+                             "no FNIS entry, no behavior. Repeatable")
     parser.add_argument("--reconvert", action="append", default=[], metavar="NAME",
                         help="convert this SLAL json (file name or stem), pack or mod name even though a registry "
                              "covers it, reusing that registry's hash and ids; the new registry replaces it. Repeatable.")
@@ -81,7 +84,7 @@ def main(argv=None, explorer: bool = False) -> int:
         placement=not args.keep_offsets,
         convert=not args.no_convert, reconvert=args.reconvert, update=args.update, author=args.author,
         scene_builder=args.scene_builder, zip=args.zip, dry_run=args.dry_run,
-        skip_packs=args.skip_pack, skip_registries=args.skip_registry)
+        skip_packs=args.skip_pack, skip_registries=args.skip_registry, skip_animations=args.skip_anim)
     try:
         outcome = engine.execute(options)
     except scenebuilder.SceneBuilderError as error:

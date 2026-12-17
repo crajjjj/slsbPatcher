@@ -202,6 +202,15 @@ class ConvertHelperTests(unittest.TestCase):
         more = project["scenes"]["oldscene"]  # a stage was added: the scene keeps its id, the stages theirs
         self.assertEqual(([s["id"] for s in more["stages"]], more["root"]), (["newm0001", "newm0002", "newm0003"], "newm0001"))
 
+    def test_left_out(self):
+        skip = ["Billyy (Troll) Missionary 2", "Anubs*Bear*"]
+        self.assertTrue(convert.left_out("billyy (troll)  missionary 2", skip))  # case and double spaces
+        self.assertTrue(convert.left_out("Anubs  Bear Test", skip))
+        self.assertFalse(convert.left_out("Billyy (Troll) Missionary", skip))
+        self.assertFalse(convert.left_out("Bear Anubs", skip))
+        self.assertTrue(convert.left_out("Odd [name] (1)", ["Odd [name]*"]))  # only * is special
+        self.assertFalse(convert.left_out("anything", []))
+
     def test_center_shift(self):
         self.assertEqual(placement.center_shift([0.0, 10.0]), -5.0)
         self.assertEqual(placement.center_shift([-8.0, 8.0]), -4.0)  # equal sizes: the last actor's counts
@@ -395,6 +404,30 @@ class SkipTests(unittest.TestCase):
             self.assertIn("Left alone (unticked): 1 SLAL pack, 1 registry.", "\n".join(skipped.summary))
             by_registry = engine.execute(engine.Options(**base, skip_registries=["pack.slr"]), found)
             self.assertEqual((by_registry.patched, by_registry.left_alone_registries), ([], ["SKSE/SexLab/Registry/Pack.slr"]))
+
+    def test_left_out_animations(self):
+        from slsbpatcher import engine
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp, "Data")
+            registry = data / "SKSE" / "SexLab" / "Registry" / "Pack.slr"
+            registry.parent.mkdir(parents=True)
+            registry.write_bytes(SAMPLE)  # holds Billyy Doggy only
+            slal = data / "SLAnims" / "json"
+            slal.mkdir(parents=True)
+            stages = lambda name: [{"type": "female", "stages": [{"id": f"{name}_A1_S1"}]}]
+            (slal / "Pack.json").write_text(json.dumps({"name": "Pack", "animations": [
+                {"name": "Billyy Doggy", "tags": "", "actors": [{"type": "female", "stages": [{"id": "B_Doggy_A1_S1"}]}]},
+                {"name": "Billyy New", "tags": "", "actors": stages("B_New")}]}))
+            (slal / "Other.json").write_text(json.dumps({"name": "Other", "animations": [
+                {"name": "Other One", "tags": "", "actors": stages("O_One")},
+                {"name": "Other Two", "tags": "", "actors": stages("O_Two")}]}))
+            found = engine.scan([data], [])
+            base = dict(inputs=[data], out=Path(tmp, "out"), dry_run=True)
+            plain = engine.execute(engine.Options(**base), found)
+            self.assertEqual(([p.missing for p in plain.partial], plain.would_convert), ([["Billyy New"]], [("Other.json", "Data")]))
+            # a left-out animation is not missing, and a json with every animation left out is not converted
+            left = engine.execute(engine.Options(**base, skip_animations=["billyy new", "Other*"]), found)
+            self.assertEqual((left.partial, left.would_convert, left.left_alone_packs), ([], [], ["Other.json"]))
 
 
 class Mo2Tests(unittest.TestCase):

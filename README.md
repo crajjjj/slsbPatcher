@@ -102,7 +102,8 @@ box; on the right, the report; at the bottom, one big **Run** button.
   its mod, its number of animations, and what the run does with it: *patched*, *up to date*,
   *no registry: converted*, *left alone*. Untick a row to leave that pack alone: it is not
   converted, and the registry made from it is not patched. Right-click a pack for
-  **Re-convert** (see below).
+  **Re-convert** and **Choose animations** (see below); double-clicking a pack opens its
+  animations too.
 * **SLATE action logs**: the logs installed in the load order, with how many `AddTag` and
   `RemoveTag` lines they hold and what they change. Untick a log to leave it out. Add other
   logs (Hentairim tag logs, for example) under *Menu > Options*.
@@ -181,13 +182,16 @@ Only loose files are read. A pack packed into a BSA is not seen.
 ## When is a pack "already converted"?
 
 When an installed registry plays one of its animation events. A SLAL json counts as converted
-as soon as any of its animations is in a registry. Scene Builder 3.1.2 and later name a
-converted event after the animation's .hkx file instead of its SLAL id; slsbPatcher reads which
-file each event plays from the pack's FNIS list, and a registry counts by file names only when it
-holds at least half of the json's animations (another pack can use the same file name). If only some are, the report lists the rest:
-that usually means the pack was updated after the conversion was made. Re-convert (the tick box
-in the window, `--reconvert <json>` on the command line) converts it again, keeping the old registry's pack hash, scene ids and stage ids, and writes the
-new registry over the old one.
+as soon as any of its animations is in a registry. If only some are, the report lists the rest
+(not the ones you [left out](#leaving-animations-out)): that usually means the pack was updated
+after the conversion was made. Re-convert (in the pack's menu in the window, `--reconvert <json>`
+on the command line) converts it again, keeping the old registry's pack hash, scene ids and
+stage ids, and writes the new registry over the old one.
+
+Scene Builder 3.1.2 and later name a converted event after the animation's .hkx file instead of
+its SLAL id. slsbPatcher reads which file each event plays from the pack's FNIS list. A registry
+counts by file names only when it holds at least half of the json's animations, since another
+pack can use the same file name.
 
 A re-conversion takes its tags from the SLAL json and the action logs given in that run only.
 Pass the logs the earlier conversion was made with, or the tags it got from them are gone.
@@ -251,7 +255,8 @@ slsbPatcher:
   Builder alone reads only files named `SLATE_ActionLog...` or `Hentairim...`);
 * keeps the pack hash, scene ids and stage ids of an earlier conversion (installed, or given with
   `--update`): P+ saves the scenes you switched off and the offsets you adjusted by those ids;
-* puts a re-converted registry in the place of the one it replaces.
+* puts a re-converted registry in the place of the one it replaces;
+* leaves out the animations you unticked ([see below](#leaving-animations-out)).
 
 Before 0.3.0, slsbPatcher tagged new conversions with the community `slsb-convert.py` instead.
 Scene Builder's import carries a port of its rules with fixes, and lets fewer human positions
@@ -259,6 +264,20 @@ take a futa actor.
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
+
+## Leaving animations out
+
+Animations you do not want can be left out of conversions: they get no scene in the registry,
+no FNIS entry and no behavior, so Pandora registers fewer animations too. In the window,
+double-click a pack (or right-click it, *Choose animations...*) and untick them. On the command
+line, `--skip-anim NAME` takes an animation's name as its SLAL json has it, or a pattern where
+`*` matches any text (`--skip-anim "Anubs*Bear*"`); repeatable. Case and extra spaces do not
+matter.
+
+It applies when a pack is converted or re-converted. A pack that already has a registry is
+patched as it is; to leave animations out of it, re-convert it. A pack with every animation left
+out is not converted at all. P+ can also switch scenes off in game, which keeps them in the
+registry.
 
 ## Options
 
@@ -274,6 +293,7 @@ one) stay in the FNIS list, but Scene Builder 3's behavior generator does not ac
 | `--keep-offsets` | when patching, leave every registry's offsets and furniture as they are (no [placement](#placement)) |
 | `--skip-pack NAME` | leave this SLAL json alone: not converted, its registry not patched; repeatable |
 | `--skip-registry NAME` | leave this registry (.slr name or path) alone; repeatable |
+| `--skip-anim NAME` | leave an animation out of conversions: its SLAL name, or a pattern with `*`; repeatable (see [Leaving animations out](#leaving-animations-out)) |
 | `--reconvert NAME` | convert a SLAL json (file name or stem), or a whole mod, even though a registry covers it |
 | `-u`, `--update DIR` | folder of `*.slsb.json` from an earlier conversion, to keep its hash and ids |
 | `--author NAME` | pack author written into new conversions |

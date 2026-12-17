@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,7 @@ class Produced:
     pack_name: str
     slr_rel: str
     scenes: list[str]
+    left_out: list[str] = field(default_factory=list)  # animations the user left out of the conversion
 
 
 @dataclass
@@ -48,6 +50,20 @@ class Result:
     files: dict[str, Path] = field(default_factory=dict)  # Data-relative path -> file in the work folder
     produced: list[Produced] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+
+
+def animation_key(name: str) -> str:
+    """An animation name as the leave-out list matches it: lower case, runs of spaces as one."""
+    return " ".join(str(name).split()).lower()
+
+
+def left_out(name: str, patterns: list[str]) -> bool:
+    """Whether the leave-out list names this animation; `*` in a pattern matches any text."""
+    key = animation_key(name)
+    for pattern in map(animation_key, patterns):
+        if pattern == key or ("*" in pattern and re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), key)):
+            return True
+    return False
 
 
 def _read_text(path: Path) -> str:
@@ -166,7 +182,12 @@ def _slr_stem(project: dict) -> str:
 
 
 def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[str, dict],
-        logs: list[LogFile], author: str | None = None) -> Result:
+        logs: list[LogFile], author: str | None = None, skip_animations: list[str] | None = None) -> Result:
+    """Convert every job; `skip_animations` names (or patterns of) animations to leave out.
+
+    A left-out animation's scene is dropped before Scene Builder builds the registry, so it
+    gets no FNIS entry or behavior either.
+    """
     result = Result()
     scratch = work / "scene_builder"
     slate_dir = _write_logs(logs, work / "slate")
@@ -183,6 +204,17 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
                 project_path = projects / f"{path.stem}.slsb.json"
                 scenebuilder.import_slal(exe, path, project_path, scratch, slate_dir)
                 project = json.loads(project_path.read_text(encoding="utf-8"))
+                kept, dropped = {}, []
+                for key, scene in project.get("scenes", {}).items():
+                    if left_out(scene.get("name", ""), skip_animations or []):
+                        dropped.append(scene.get("name", ""))
+                    else:
+                        kept[key] = scene
+                if dropped:
+                    project["scenes"] = kept
+                    log.info("  %s: left out %d animation%s", path.name, len(dropped), "" if len(dropped) == 1 else "s")
+                    if not kept:
+                        continue
                 folder = _fnis_mod_name(project)
                 if folder.lower() in folders:
                     # One registry and one FNIS list per animation folder: the second would overwrite.
@@ -192,9 +224,9 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
                 folders[folder.lower()] = path
                 old = previous.get(project.get("pack_name"))
                 if old:
-                    scenes, stages = _keep_ids(project, old)
+                    same_scenes, same_stages = _keep_ids(project, old)
                     log.info("  %s: kept the pack hash and the ids of %d of %d scenes and %d stages of the earlier "
-                             "conversion", path.name, scenes, len(project.get("scenes", {})), stages)
+                             "conversion", path.name, same_scenes, len(project.get("scenes", {})), same_stages)
                 if author:
                     project["pack_author"] = author
                 project_path.write_text(json.dumps(project, indent=2), encoding="utf-8")
@@ -213,8 +245,9 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
                     source_rel = target_source or source_rel
                 (module_out / source_rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(project_path, module_out / source_rel)
-                scenes = sorted(scene.get("name", "") for scene in project.get("scenes", {}).values())
-                result.produced.append(Produced(job.layer.name, path.name, project.get("pack_name", ""), slr_rel, scenes))
+                names = sorted(scene.get("name", "") for scene in project.get("scenes", {}).values())
+                result.produced.append(Produced(job.layer.name, path.name, project.get("pack_name", ""), slr_rel,
+                                                names, sorted(dropped)))
 
             taken = {rel.lower() for rel in result.files}
             for path in sorted(p for p in module_out.rglob("*") if p.is_file()):
