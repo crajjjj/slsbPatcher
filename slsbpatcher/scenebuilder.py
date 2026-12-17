@@ -56,15 +56,16 @@ def _convert(exe: Path, source: Path, scratch: Path, *options: str) -> Path:
     return scratch / SHARED
 
 
-def import_slal(exe: Path, slal_json: Path, target: Path, scratch: Path) -> None:
+def import_slal(exe: Path, slal_json: Path, target: Path, scratch: Path, slate_dir: Path | None = None) -> None:
     """Scene Builder's project for one SLAL json, written to `target`.
 
-    `convert` writes a whole pack and names the project after the pack's animation folder,
-    which several jsons of one pack share, so it goes through `scratch` one json at a time.
-    Its tag passes stay off: slsb-convert.py makes those decisions.
+    The import makes every decision: tags (with the SLATE action logs in `slate_dir`),
+    position flags, furniture, offsets, timers, events. `convert` writes a whole pack and
+    names the project after the pack's animation folder, so it goes through `scratch` one
+    json at a time.
     """
-    root = _convert(exe, slal_json, scratch, "--project-json",
-                    "--no-enforce-official-tags", "--no-improve-action-tags")
+    options = ["--project-json"] + (["--slate-dir", str(slate_dir)] if slate_dir else [])
+    root = _convert(exe, slal_json, scratch, *options)
     projects = list((root / SOURCE).glob("*.slsb.json"))
     if len(projects) != 1:
         raise SceneBuilderError(f"scene_builder_cli convert wrote {len(projects)} projects for {slal_json.name}")
@@ -78,11 +79,6 @@ def build(exe: Path, project: Path, out: Path, scratch: Path) -> None:
     root = _convert(exe, project, scratch)
     shutil.copytree(root, out, dirs_exist_ok=True)
     shutil.rmtree(scratch, ignore_errors=True)
-
-
-def behaviors(exe: Path, folder: Path) -> None:
-    """Generate the FNIS behavior files for every FNIS list under `folder`."""
-    run(exe, "behaviors", folder)
 
 
 def run(exe: Path, *args: str | Path) -> str:

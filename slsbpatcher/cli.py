@@ -47,8 +47,7 @@ def _parse_args(argv):
                              "covers it, reusing that registry's hash and ids; the new registry replaces it. Repeatable.")
     parser.add_argument("-u", "--update", type=Path, action="append", default=[], metavar="DIR",
                         help="folder of *.slsb.json from an earlier conversion, to keep its pack hash and scene ids")
-    parser.add_argument("--author", help="pack author written into new conversions (slsb-convert.py -a)")
-    parser.add_argument("--stricter-futa", action="store_true", help="slsb-convert.py -sf")
+    parser.add_argument("--author", help="pack author written into new conversions")
     parser.add_argument("--scene-builder", metavar="EXE", help="path to scene_builder_cli.exe")
     parser.add_argument("--zip", action="store_true", help="also pack the output folder into a .zip beside it")
     parser.add_argument("-n", "--dry-run", action="store_true", help="report what would change, write nothing")
@@ -81,7 +80,7 @@ def main(argv=None, explorer: bool = False) -> int:
         skip_logs=args.skip_log, official_tags=args.official_tags, patch=not args.no_patch,
         placement=not args.keep_offsets,
         convert=not args.no_convert, reconvert=args.reconvert, update=args.update, author=args.author,
-        stricter_futa=args.stricter_futa, scene_builder=args.scene_builder, zip=args.zip, dry_run=args.dry_run,
+        scene_builder=args.scene_builder, zip=args.zip, dry_run=args.dry_run,
         skip_packs=args.skip_pack, skip_registries=args.skip_registry)
     try:
         outcome = engine.execute(options)

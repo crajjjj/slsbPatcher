@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 
 from slsbpatcher import actionlog, convert, gamedata, patcher, placement, slr
-from slsbpatcher.vendor import slsb_convert as sc
 
 
 def _str(text: str) -> bytes:
@@ -88,8 +87,6 @@ class ActionLogTests(unittest.TestCase):
         self.assertEqual([(o.remove, o.scene, o.tag, o.stage) for o in logs.ops],
                          [(False, "scene one", "legup", 0), (True, "scene one", "aggressive", 0), (False, "scene one", "2asvp", 2)])
         self.assertEqual((log.official_tags, log.disables, log.invalid, log.stage_labels), (1, 1, 1, 1))
-        self.assertEqual(logs.converter_entries[0], {"action": "addtag", "anim": "Scene One", "tag": "Leg Up"})
-        self.assertEqual(len(logs.converter_entries), 4)  # 2-part lines are left out, not a crash
 
     def test_stage_labels(self):
         self.assertEqual(actionlog.stage_of_label("3fv"), 3)
@@ -150,101 +147,60 @@ class PatchTests(unittest.TestCase):
 
 class ConvertHelperTests(unittest.TestCase):
     def test_slr_stem(self):
-        self.assertEqual(convert._slr_stem({"pack_name": " Billyy ", "pack_version": ""}), "Billyy")
-        self.assertEqual(convert._slr_stem({"pack_name": "P", "pack_version": " v1.2 beta! "}), "P_v1.2_beta")
+        """Scene Builder names the registry after the animation folder, else the pack."""
+        self.assertEqual(convert._slr_stem({"pack_name": "P", "anim_dir_name": " Billyy ", "pack_version": ""}), "Billyy")
+        self.assertEqual(convert._slr_stem({"pack_name": " P ", "pack_version": " v1.2 beta! "}), "P_v1.2_beta")
         self.assertEqual(convert._slr_stem({"pack_name": "", "prefix_hash": "ab12"}), "ab12")
 
-    def test_drop_md(self):
+    def test_write_logs(self):
+        """Scene Builder's --slate-dir reads only slate_actionlog*/hentairim* files; any log name works here."""
+        logs = [actionlog.LogFile(Path("My tags.json"), "a", ["AddTag,S,x"]),
+                actionlog.LogFile(Path("other.json"), "b", ["RemoveTag,S,y"])]
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp, "meshes", "FNIS_X_List.txt")
-            path.parent.mkdir(parents=True)
-            path.write_bytes(b"b -md ab12E1 E1.hkx\r\nb -o,md,a,Tn ab12E2 E2.hkx AO\r\nb -md,a,Tn,a ab12E3 E3.hkx\r\n")
-            convert._drop_md(Path(tmp))
-            self.assertEqual(path.read_bytes(),
-                             b"b ab12E1 E1.hkx\r\nb -o,a,Tn ab12E2 E2.hkx AO\r\nb -a,Tn ab12E3 E3.hkx\r\n")
+            folder = convert._write_logs(logs, Path(tmp, "slate"))
+            files = sorted(p.name for p in folder.iterdir())
+            self.assertEqual(files, ["slate_actionlog_000.json", "slate_actionlog_001.json"])
+            self.assertEqual(actionlog.extract_action_log((folder / files[1]).read_text(encoding="utf-8")), ["RemoveTag,S,y"])
+            self.assertIsNone(convert._write_logs([], Path(tmp, "none")))
 
-    def test_keep_stage_ids(self):
-        def scene(stage_ids, events):
-            stages = [{"id": s, "positions": [{"event": [e]}]} for s, e in zip(stage_ids, events)]
-            graph = {s: {"dest": [stage_ids[i + 1]] if i + 1 < len(stage_ids) else [], "x": 0, "y": 0}
-                     for i, s in enumerate(stage_ids)}
-            return {"id": "scene001", "name": "S", "stages": stages, "root": stage_ids[0], "graph": graph}
-        old = {"pack_name": "P", "scenes": {"scene001": scene(["old00001", "old00002"], ["E1", "E2"])}}
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp, "P.slsb.json")
-            path.write_text(json.dumps({"pack_name": "P", "scenes": {"scene001": scene(["new00001", "new00002"], ["E1", "E2"])}}))
-            self.assertEqual(convert._keep_stage_ids(Path(tmp), {"P": old}), 2)
-            kept = json.loads(path.read_text())["scenes"]["scene001"]
-            self.assertEqual([s["id"] for s in kept["stages"]], ["old00001", "old00002"])
-            self.assertEqual(kept["root"], "old00001")
-            self.assertEqual(kept["graph"]["old00001"]["dest"], ["old00002"])
+    @staticmethod
+    def _scene(scene_id, name, stages):
+        """A linear scene; stages are (stage id, event, SLAL id)."""
+        stage_list = [{"id": s, "positions": [{"event": [e], "slal_opts": {"event_name": n}}]} for s, e, n in stages]
+        graph = {s: {"dest": [stages[i + 1][0]] if i + 1 < len(stages) else [], "x": 0.0, "y": 0.0}
+                 for i, (s, _, _) in enumerate(stages)}
+        return {"id": scene_id, "name": name, "stages": stage_list, "root": stages[0][0], "graph": graph}
 
-    def test_as_scene_builder_2(self):
-        """Scene Builder 3's enriched import goes back to the plain SLAL read."""
-        slal = {"name": "P", "animations": [{"name": "S", "tags": "Billyy, Rough,,Leg Up ", "actors": [
-            {"type": "Female", "stages": [{"id": "P_S_A1_S1"}]},
-            {"type": "CreatureMale", "stages": [{"id": "P_S_A2_S1"}]},
-            {"type": "type", "stages": [{"id": "P_S_A3_S1"}]}]}]}
-        offset = {"x": 1.0, "y": 5.0, "z": 0.0, "r": 0.0}
-        stage = {"id": "st000001", "name": "S_S1", "tags": [], "extra": {"fixed_len": 9000.0, "nav_text": "", "sound": "Sucking"},
-                 "positions": [{"event": ["S_A1_S1"], "anim_obj": "AOx", "offset": dict(offset), "tags": ["pVaginal"],
-                                "slal_opts": {"event_name": "P_S_A1_S1", "foot_ik_disable": True, "fnis_opts": ["a", "T10"]}},
-                               {"event": ["S_A2_S1"], "anim_obj": "", "offset": dict(offset), "tags": [],
-                                "slal_opts": {"event_name": "P_S_A2_S1", "foot_ik_disable": False, "fnis_opts": []}},
-                               {"event": ["S_A3_S1"], "anim_obj": "", "offset": dict(offset), "tags": [],
-                                "slal_opts": {"event_name": "P_S_A3_S1"}}]}
-        scene = {"id": "sc000001", "name": "S", "stages": [stage], "tags": ["billyy", "Dominant"], "private": True,
-                 "furniture": {"furni_types": ["Table"], "allow_bed": True, "offset": dict(offset)},
-                 "positions": [{"sex": {"male": False, "female": True, "futa": True}, "race": "Human", "scale": 1.1,
-                                "submissive": True, "vampire": False, "dead": True},
-                               {"sex": {"male": True, "female": True, "futa": False}, "race": "Wolf", "scale": 1.0,
-                                "submissive": False, "vampire": False, "dead": False},
-                               {"sex": {"male": False, "female": True, "futa": False}, "race": "Human", "scale": 1.0,
-                                "submissive": False, "vampire": False, "dead": False}]}
-        with tempfile.TemporaryDirectory() as tmp:
-            json_path = Path(tmp, "P.json")
-            json_path.write_text(json.dumps(slal))
-            project_path = Path(tmp, "out", "P.slsb.json")
-            project_path.parent.mkdir()
-            project_path.write_text(json.dumps({"pack_name": "P", "anim_dir_name": "P", "hkx_dirs": {"s_a1_s1": "sub"},
-                                                "scenes": {"sc000001": scene}}))
-            convert._as_scene_builder_2(project_path.parent, {"p": json_path})
-            project = json.loads(project_path.read_text())
-        self.assertNotIn("anim_dir_name", project)
-        self.assertNotIn("hkx_dirs", project)
-        out = project["scenes"]["sc000001"]
-        positions = out["stages"][0]["positions"]
-        self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"], ["P_S_A3_S1"]])
-        self.assertEqual(positions[0], {"event": ["P_S_A1_S1"], "anim_obj": "", "tags": [],
-                                        "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0},
-                                        "slal_opts": {"event_name": "P_S_A1_S1", "fnis_opts": ["a"]}})
-        self.assertEqual(positions[1]["slal_opts"], {"event_name": "P_S_A2_S1"})
-        self.assertEqual(out["stages"][0]["tags"], ["billyy", "rough", "leg up"])
-        self.assertEqual(out["stages"][0]["extra"], {"fixed_len": 0.0, "nav_text": ""})
-        self.assertEqual((out["tags"], out["private"]), ([], False))
-        self.assertEqual(out["furniture"]["furni_types"], ["None"])
-        self.assertEqual([p["sex"] for p in out["positions"]], [{"male": False, "female": True, "futa": False},
-                                                                {"male": True, "female": False, "futa": False},
-                                                                {"male": True, "female": True, "futa": True}])
-        self.assertEqual((out["positions"][0]["scale"], out["positions"][0]["submissive"], out["positions"][0]["dead"]),
-                         (1.0, False, False))
-        self.assertEqual(out["positions"][1]["race"], "Wolf")
+    def _previous(self):
+        """An earlier conversion that used the SLAL id as the event, as older converters did."""
+        return {"pack_name": "P", "prefix_hash": "old1", "pack_author": "Author", "scenes": {
+            "oldscene": self._scene("oldscene", "Doggy", [("olds0001", "Pk_Doggy_A1_S1", ""), ("olds0002", "Pk_Doggy_A1_S2", "")]),
+            "oldothr1": self._scene("oldothr1", "Other", [("oldo0001", "Pk_Other_A1_S1", "")])}}
 
-    def test_futa_from_the_actors_own_stage_params(self):
-        """slsb-convert.py patch 5: not from StoredData.tmp_params, which carries over between scenes."""
-        def flag(tags, params, pos_num=0, actor_key="a1"):
-            position = {"sex": {"male": False, "female": True, "futa": False}}
-            sc.ActorUtils.process_pos_flag_futa_2(tags, position, pos_num, actor_key,
-                                                  {f"{actor_key}_stage_params": dict(enumerate(params))})
-            return position["sex"]
-        female, futa = {"male": False, "female": True, "futa": False}, {"male": False, "female": False, "futa": True}
-        sc.StoredData.tmp_params.update(has_schlong="1", has_strap_on="1")  # what an earlier scene left behind
-        anubs, flufy = ["futa", "anubs", "ff"], ["futa", "flufyfox"]
-        self.assertEqual(flag(anubs, [{"sos": 0}, {"sos": 7}]), futa)
-        self.assertEqual(flag(anubs, [{"sos": 0}, {"sos": 0}]), female)
-        self.assertEqual(flag(flufy, [{"strap_on": "False"}, {"strap_on": True}]), futa)
-        self.assertEqual(flag(flufy, [{"strap_on": "False"}]), female)
-        self.assertEqual(flag(anubs, [{"sos": 7}], pos_num=1), female)  # another actor's slot
+    def test_keep_ids(self):
+        project = {"pack_name": "P", "prefix_hash": "new1", "pack_author": "", "scenes": {"newscene": self._scene(
+            "newscene", "Doggy", [("news0001", "doggy_A1_S1", "Pk_Doggy_A1_S1"), ("news0002", "doggy_A1_S2", "PK_DOGGY_A1_S2")])}}
+        self.assertEqual(convert._keep_ids(project, self._previous()), (1, 2))
+        self.assertEqual((project["prefix_hash"], project["pack_author"]), ("old1", "Author"))
+        scene = project["scenes"]["oldscene"]
+        self.assertEqual(scene["id"], "oldscene")
+        self.assertEqual([s["id"] for s in scene["stages"]], ["olds0001", "olds0002"])
+        self.assertEqual((scene["root"], scene["graph"]["olds0001"]["dest"], scene["graph"]["olds0002"]["dest"]),
+                         ("olds0001", ["olds0002"], []))
+
+    def test_keep_ids_needs_the_same_scene_and_stages(self):
+        project = {"pack_name": "P", "prefix_hash": "new1", "pack_author": "Mine", "scenes": {
+            "newren01": self._scene("newren01", "Doggy Renamed", [("newr0001", "doggy_A1_S1", "Pk_Doggy_A1_S1")]),
+            "newmore1": self._scene("newmore1", "Doggy", [("newm0001", "doggy_A1_S1", "Pk_Doggy_A1_S1"),
+                                                          ("newm0002", "doggy_A1_S2", "Pk_Doggy_A1_S2"),
+                                                          ("newm0003", "doggy_A1_S3", "Pk_Doggy_A1_S3")]),
+            "newtwin1": self._scene("newtwin1", "Doggy", [("newt0001", "doggy_A1_S1", "Pk_Doggy_A1_S1"),
+                                                          ("newt0002", "doggy_A1_S2", "Pk_Doggy_A1_S2")])}}
+        self.assertEqual(convert._keep_ids(project, self._previous()), (1, 0))  # an earlier id goes to one scene only
+        self.assertEqual(project["pack_author"], "Mine")
+        self.assertEqual(sorted(project["scenes"]), ["newren01", "newtwin1", "oldscene"])
+        more = project["scenes"]["oldscene"]  # a stage was added: the scene keeps its id, the stages theirs
+        self.assertEqual(([s["id"] for s in more["stages"]], more["root"]), (["newm0001", "newm0002", "newm0003"], "newm0001"))
 
     def test_center_shift(self):
         self.assertEqual(placement.center_shift([0.0, 10.0]), -5.0)
@@ -252,11 +208,6 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual(placement.center_shift([-4.0, 0.0, 2.0]), 2.0)
         self.assertEqual(placement.center_shift([20.0]), 0.0)  # solo stages are left alone
         self.assertEqual(str(placement.center_shift([0.0, 0.0])), "0.0")
-
-    def test_scene_builder_stem(self):
-        self.assertEqual(convert._scene_builder_stem(Path("Pack.json")), "Pack")
-        self.assertEqual(convert._scene_builder_stem(Path("Pack.v2.json")), "Pack")  # what its convert writes
-        self.assertEqual(convert._scene_builder_stem(Path("A.b.c.json")), "A.b")
 
     def test_invisfurn_and_furniture_types(self):
         self.assertFalse(placement.is_invisfurn(("Billyy_Human",), "Inverted Bench Ride", ["bench"]))
@@ -277,39 +228,37 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertIsNone(placement.marker_offset(["BedRoll", "BedDouble", "BedSingle"]))
         self.assertIsNone(placement.marker_offset(["None"]))
 
-    def test_legacy_offsets_place_invisfurn_scenes(self):
-        def animation(name, tags):
-            return {"name": name, "tags": tags, "actors": [{"type": "Female", "stages": [{"id": f"{name}_A1_S1"}]}]}
 
-        def scene(name, tags, types):
-            positions = [{"event": [f"{name}_A1_S1"], "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}]
-            return {"name": name, "stages": [{"tags": tags, "positions": positions}],
-                    "furniture": {"furni_types": types, "allow_bed": False,
-                                  "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}}}
-        slal = {"name": "P", "animations": [
-            animation("Bench Sit", "Invisfurn"), animation("Table Sex", "InvFurn"),
-            animation("Chair Fun", "Invisfurn,Bench"), animation("Inverted Bench", "Sex"),
-        ]}
-        project = {"pack_name": "P", "scenes": {
-            "a": scene("Bench Sit", ["invisfurn"], ["None"]),         # the script left it on the floor
-            "b": scene("Table Sex", ["invisfurn"], ["Table"]),        # the script's choice stays
-            "c": scene("Chair Fun", ["invisfurn", "bench"], placement.CHAIRS),  # chair: no bench marker
-            "d": scene("Inverted Bench", ["invisfurn"], ["None"]),    # the script's "inv" guess: not InvisFurn
-        }}
+class CoverageTests(unittest.TestCase):
+    """A registry Scene Builder 3.1.2 made names its events after the .hkx files."""
+
+    def _pack(self, root: Path, events_in_registry: list[str]) -> None:
+        slal = root / "SLAnims" / "json" / "Pk.json"
+        slal.parent.mkdir(parents=True)
+        slal.write_text(json.dumps({"name": "Pk", "animations": [
+            {"name": f"Scene {n}", "tags": "", "actors": [{"type": "female", "stages": [{"id": f"Pk_S{n}_A1_S1"}]}]}
+            for n in range(4)]}))
+        fnis = root / "meshes" / "actors" / "character" / "animations" / "Pk" / "FNIS_Pk_List.txt"
+        fnis.parent.mkdir(parents=True)
+        fnis.write_text("".join(f"b -o Pk_S{n}_A1_S1 sub\\s{n}_A1_S1.hkx AOx\n" for n in range(4)))
+        registry = root / "SKSE" / "SexLab" / "Registry" / "Other.slr"
+        registry.parent.mkdir(parents=True)
+        registry.write_bytes(make_slr([(f"scene00{i}", f"X{i}", [(f"stage00{i}", [event], [])])
+                                       for i, event in enumerate(events_in_registry)]))
+
+    def test_a_registry_named_after_the_hkx_files_covers_the_pack(self):
+        from slsbpatcher import engine
         with tempfile.TemporaryDirectory() as tmp:
-            slal_path = Path(tmp) / "P.json"
-            slal_path.write_text(json.dumps(slal), encoding="utf-8")
-            (Path(tmp) / "edited").mkdir()
-            path = Path(tmp) / "edited" / "P.slsb.json"
-            path.write_text(json.dumps(project), encoding="utf-8")
-            self.assertEqual(convert._legacy_offsets(path.parent, {"p": slal_path}), (0, 1, 2))
-            out = json.loads(path.read_text(encoding="utf-8"))["scenes"]
-        self.assertEqual(out["a"]["furniture"]["furni_types"], ["Bench", "BenchNoble"])
-        self.assertEqual(out["a"]["furniture"]["offset"], {"x": 0.0, "y": 36.0, "z": 0.0, "r": 180.0})
-        self.assertEqual(out["b"]["furniture"]["furni_types"], ["Table"])
-        self.assertEqual(out["b"]["furniture"]["offset"]["y"], -22.9)
-        self.assertEqual(out["c"]["furniture"]["offset"]["y"], 0.0)
-        self.assertEqual(out["d"]["furniture"]["furni_types"], ["None"])
+            self._pack(Path(tmp, "Data"), ["s0_A1_S1", "S1_a1_s1", "s2_A1_S1"])
+            [item] = engine.scan([Path(tmp, "Data")], []).slal
+            self.assertEqual((item.covered, item.covered_by), (3, {0: 3}))
+
+    def test_a_few_shared_hkx_names_do_not(self):
+        from slsbpatcher import engine
+        with tempfile.TemporaryDirectory() as tmp:
+            self._pack(Path(tmp, "Data"), ["s0_A1_S1"])  # another pack's registry using one of the same file names
+            [item] = engine.scan([Path(tmp, "Data")], []).slal
+            self.assertEqual((item.covered, item.covered_by), (0, {}))
 
 
 PLACE_SLAL = {"name": "Pack", "animations": [
@@ -360,7 +309,7 @@ class PlacementTests(unittest.TestCase):
         parsed = slr.parse_slr(PLACE_SLR)
         project = {"pack_name": "Pack", "prefix_hash": "abcd", "scenes": {
             scene.id: {"id": scene.id, "name": scene.name, "furniture": {"furni_types": ["None"], "allow_bed": False,
-                                                                         "offset": convert._zero()},
+                                                                         "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}},
                        "stages": [{"id": st.id, "positions": [{"event": [p.event], "offset": dict(zip("xyzr", p.offset))}
                                                                for p in st.positions]} for st in scene.stages]}
             for scene in parsed.scenes}}

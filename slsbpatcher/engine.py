@@ -5,8 +5,8 @@ For every SLAL animation json in the load order:
     its author's scenes, stage graph, ids and offsets, and only touching tags. Scenes still
     copied 1:1 from the SLAL json by an older converter also get the legacy SexLab
     placement (`placement`), which the SLAL offsets were authored for;
-  * a json that no registry covers yet is CONVERTED, with slsb-convert.py's tagging and
-    Scene Builder 3 (registry, FNIS lists and behavior files).
+  * a json that no registry covers yet is CONVERTED by Scene Builder's own SLAL import
+    (registry, FNIS lists and behavior files), with the action logs.
 Everything is written to one output folder, to install as a mod with the highest priority.
 
 `scan()` reads the load order once; `execute()` decides and writes from a scan and options.
@@ -43,7 +43,6 @@ class Options:
     reconvert: list[str] = field(default_factory=list)   # json name or stem, or mod name
     update: list[Path] = field(default_factory=list)     # folders of earlier *.slsb.json
     author: str | None = None
-    stricter_futa: bool = False
     scene_builder: str | None = None
     zip: bool = False
     dry_run: bool = False
@@ -204,11 +203,33 @@ def _load_registries(data: gamedata.GameData, problems: list[str]) -> list[Regis
     return registries
 
 
+def _hkx_stems(data: gamedata.GameData, layer: gamedata.Layer) -> dict[str, str]:
+    """SLAL event -> the .hkx stem it plays, both lower case, from the pack's own FNIS lists.
+
+    Scene Builder 3.1.2 names each converted event after its .hkx, so a registry it made
+    holds these stems where older conversions hold the SLAL events.
+    """
+    stems: dict[str, str] = {}
+    for winner in data.files("meshes/actors/", "_list.txt", layer):
+        try:
+            text = convert._read_text(winner.path)
+        except OSError:
+            continue
+        for line in text.splitlines():
+            parts = line.split()
+            hkx = next((i for i, part in enumerate(parts) if part.lower().endswith(".hkx")), 0)
+            if hkx >= 2 and not parts[hkx - 1].startswith("-"):
+                stem = parts[hkx].replace("\\", "/").rsplit("/", 1)[-1][:-len(".hkx")]
+                stems.setdefault(parts[hkx - 1].lower(), stem.lower())
+    return stems
+
+
 def _load_slal(data: gamedata.GameData, registries: list[Registry], problems: list[str]) -> list[SlalJson]:
     event_owner: dict[str, set[int]] = {}
     for index, registry in enumerate(registries):
         for event in registry.parsed.events():
             event_owner.setdefault(event, set()).add(index)
+    stems_by_layer: dict[gamedata.Layer, dict[str, str]] = {}
     jsons = []
     for winner in data.files("slanims/json/", ".json"):
         try:
@@ -221,9 +242,25 @@ def _load_slal(data: gamedata.GameData, registries: list[Registry], problems: li
         except (OSError, ValueError, AttributeError, TypeError) as error:
             problems.append(f"{winner.rel} ({winner.layer.name}): unreadable SLAL json, {error}")
             continue
+        if winner.layer not in stems_by_layer:
+            stems_by_layer[winner.layer] = _hkx_stems(data, winner.layer)
+        stems = stems_by_layer[winner.layer]
+        by_stem = [{stems[e] for e in events if e in stems} - events for _, events in animations]
+        # Bare .hkx stems repeat across packs far more than SLAL events do, so a registry
+        # covers this json by them only when it holds at least half of its animations.
+        hits: dict[int, int] = {}
+        for (_, events), found in zip(animations, by_stem):
+            for owner in set().union(*(event_owner.get(e, set()) for e in events | found)):
+                hits[owner] = hits.get(owner, 0) + 1
+        trusted = {owner for owner, count in hits.items() if 2 * count >= len(animations)}
+        for n, ((name, events), found) in enumerate(zip(animations, by_stem)):
+            matched = {s for s in found if event_owner.get(s, set()) & trusted}
+            if matched:
+                animations[n] = (name, events | matched)
         item = SlalJson(winner, animations, placement.slal_positions(raw))
-        for _, events in animations:
-            owners = set().union(*(event_owner.get(e, set()) for e in events)) if events else set()
+        for (_, events), found in zip(animations, by_stem):
+            owners = set().union(*(event_owner.get(e, set()) for e in events - found)) if events else set()
+            owners |= {owner for s in events & found for owner in event_owner.get(s, set()) if owner in trusted}
             if owners:
                 item.covered += 1
                 for owner in owners:
@@ -398,8 +435,7 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         exe = scenebuilder.find(options.scene_builder)
         work = Path(tempfile.mkdtemp(prefix="slsbpatcher-"))
         try:
-            result = convert.run(list(to_convert.values()), data, work, exe, previous, logs.converter_entries,
-                                 options.author, options.stricter_futa)
+            result = convert.run(list(to_convert.values()), data, work, exe, previous, logs.files, options.author)
             taken = {rel.lower() for rel in out_files}
             for rel, path in result.files.items():
                 if rel.lower() in taken:
@@ -593,7 +629,7 @@ def _details(o: Outcome, data: gamedata.GameData, replaced: dict[int, str]) -> l
             lines.append(f"  ... and {len(o.unmatched) - MAX_NAMES} more")
     if o.skipped_official:
         lines += ["", f"{o.skipped_official} action log lines name a P+ official tag and were not patched in "
-                      "(turn on official tags to apply them scene-wide). New conversions read them as slsb-convert.py does."]
+                      "(turn on official tags to apply them scene-wide). New conversions read them as Scene Builder does."]
     if o.problems:
         lines += ["", "Problems:"] + [f"  {p}" for p in o.problems]
     return lines

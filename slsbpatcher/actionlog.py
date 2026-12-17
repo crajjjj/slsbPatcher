@@ -1,12 +1,10 @@
 """SLATE action logs: the `slate.actionlog` string list in a PapyrusUtil JSON file.
 
-Each line is `Action,Scene name,Tag`. Two readings are produced from the same lines:
-
-* `PatchOp`s with SLATE NG's semantics (src/core/ActionLog.cpp), used to patch scene
-  registries that already exist: tags normalized the way Scene Builder compiles them,
-  the converter's spelling fixes applied, P+ official tags skipped unless asked for.
-* the raw `{action, anim, tag}` entries slsb-convert.py builds in
-  `Parsers.parse_slate_actionlogs`, used for fresh conversions.
+Each line is `Action,Scene name,Tag`. They become `PatchOp`s with SLATE NG's semantics
+(src/core/ActionLog.cpp), used to patch scene registries that already exist: tags
+normalized the way Scene Builder compiles them, the converter's spelling fixes applied,
+P+ official tags skipped unless asked for. Fresh conversions hand the log files to Scene
+Builder's own SLAL import instead (see `convert`).
 """
 from __future__ import annotations
 
@@ -14,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The label vocabularies slsb-convert.py understands.
+# The label vocabularies the SLAL converters understand (slsb-convert.py, Scene Builder's import).
 STAGE_CODES = frozenset({
     "en", "li", "sb", "fb", "sv", "fv", "sa", "fa", "sr", "dp", "tp", "ba", "bv",  # SexLab Anim Stage Labels
     "na", "ks", "ss", "ms", "fs", "rs", "sc", "mc", "fc",                          # ASL sound effects
@@ -24,7 +22,7 @@ POSITION_CODES = frozenset({  # Hentairim
     "sac", "fac", "sdp", "fdp", "sdv", "fdv", "sda", "fda", "shj", "fhj", "stf", "ftf", "smf", "fmf", "sfj", "ffj",
 })
 
-# The spelling fixes slsb-convert.py applies to SLAL tags. A log line using the old
+# The spelling fixes the SLAL converters apply to SLAL tags. A log line using the old
 # spelling means the tag a converted registry already carries under the new one.
 ALIASES = {
     "laying": "lying",
@@ -109,7 +107,6 @@ class LogFile:
 class ActionLogs:
     files: list[LogFile] = field(default_factory=list)
     ops: list[PatchOp] = field(default_factory=list)
-    converter_entries: list[dict] = field(default_factory=list)
 
     def ops_by_scene(self) -> dict[str, list[PatchOp]]:
         by_scene: dict[str, list[PatchOp]] = {}
@@ -238,10 +235,4 @@ def build_logs(files: list[LogFile], official_tags: bool = False) -> ActionLogs:
                     logs.ops.append(PatchOp(remove, lower(parts[1]), tag, stage, log.path.name))
             else:
                 log.invalid += 1
-
-            # slsb-convert.py's reading: `action, anim, tag = item.split(',', 2)`. A line
-            # without two commas made it crash; here it is left out instead.
-            raw = line.split(",", 2)
-            if len(raw) == 3:
-                logs.converter_entries.append({"action": raw[0].lower(), "anim": raw[1].strip(), "tag": raw[2].strip()})
     return logs

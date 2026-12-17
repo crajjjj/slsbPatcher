@@ -1,11 +1,11 @@
-"""Check a Scene Builder bump: does the new `convert` still hand slsb-convert.py the same input?
+"""Check a Scene Builder bump: what does the new CLI's SLAL import change?
 
     py scripts/compare_scene_builders.py OLD_CLI NEW_CLI WORK_DIR PACK_DIR...
 
-Each SLAL pack (a folder with SLAnims/json) is staged the way slsbPatcher stages it, converted
-with both CLIs, and both projects go through convert._as_scene_builder_2. The two results
-must match field for field (scene and stage ids and stage names aside); every difference is
-counted by field, with examples. Exit code 1 when anything differs.
+Each SLAL pack (a folder with SLAnims/json) is staged the way slsbPatcher stages it and
+imported with both CLIs, as slsbPatcher imports it. Every field that differs between the two
+projects (scene and stage ids, stage names and the pack hash aside) is counted, with examples.
+Exit code 1 when anything differs.
 """
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from slsbpatcher import convert, scenebuilder  # noqa: E402
-from slsbpatcher.vendor import slsb_convert as sc  # noqa: E402
 
 
 def stage(pack: Path, module: Path) -> list[Path]:
@@ -37,7 +36,7 @@ def stage(pack: Path, module: Path) -> list[Path]:
 
 
 def canon(project: dict) -> tuple[dict, dict]:
-    """The project without ids, and its scenes by (name, first event), several if they share one."""
+    """The project without ids, and its scenes by (name, first SLAL event), several if they share one."""
     scenes = {}
     for scene in project.pop("scenes", {}).values():
         index = {st["id"]: i for i, st in enumerate(scene.get("stages", []))}
@@ -49,7 +48,11 @@ def canon(project: dict) -> tuple[dict, dict]:
         for st in scene.get("stages", []):
             st.pop("id", None)
             st.pop("name", None)
-        first = convert._first_event(scene["stages"][0]).lower() if scene.get("stages") else ""
+        try:
+            position = scene["stages"][0]["positions"][0]
+            first = (position.get("slal_opts", {}).get("event_name") or position["event"][0]).lower()
+        except (KeyError, IndexError):
+            first = ""
         scenes.setdefault((scene.get("name"), first), []).append(scene)
     project.pop("prefix_hash", None)
     return project, scenes
@@ -77,25 +80,18 @@ def main() -> int:
         print(__doc__)
         return 2
     old_cli, new_cli, work = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-    convert._configure_converter(old_cli, work / "tmp", None, False, {}, [])
     diffs, examples, count = collections.Counter(), collections.defaultdict(list), 0
     for pack in map(Path, sys.argv[4:]):
         module = work / "stage" / pack.name
         shutil.rmtree(module, ignore_errors=True)
         jsons = stage(pack, module)
-        sc.StoredData.reset_stored_data()
-        sc.ConvertUtils.execute_slal_parsers(module)
-        sc.Editors.fix_slal_jsons(module)
-        by_stem = {convert._scene_builder_stem(path).lower(): path for path in jsons}
         results = {}
         for side, cli in (("old", old_cli), ("new", new_cli)):
             out = work / side / pack.name
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
             for path in jsons:
-                target = out / f"{convert._scene_builder_stem(path)}.slsb.json"
-                scenebuilder.import_slal(cli, path, target, work / "scene_builder")
-            convert._as_scene_builder_2(out, by_stem)
+                scenebuilder.import_slal(cli, path, out / f"{path.stem}.slsb.json", work / "scene_builder")
             results[side] = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*.slsb.json")}
         for name in sorted(set(results["old"]) | set(results["new"])):
             if name not in results["old"] or name not in results["new"]:

@@ -143,7 +143,6 @@ class App:
         self.placement = bool(s.get("placement", True))
         self.convert = bool(s.get("convert", True))
         self.official = bool(s.get("official_tags", False))
-        self.stricter_futa = bool(s.get("stricter_futa", False))
         self.author = s.get("author", "")
         self.scene_builder = s.get("scene_builder", "")
         self.search_var = tk.StringVar()
@@ -391,8 +390,8 @@ class App:
         text = (f"slsbPatcher {__version__}\n\n"
                 "Patches SexLab P+ scene registries with SLATE action logs and converts SLAL packs that\n"
                 "have no conversion yet. GPL-3.0.\n\n"
-                "Built on slsb-convert.py (SLP-Community, GPL-3.0), the patch rules of SLATE NG (GPL-3.0)\n"
-                "and SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0).\n\n"
+                "Built on SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0)\n"
+                "and the patch rules of SLATE NG (GPL-3.0).\n\n"
                 f"{install.describe() or 'Not installed in an MO2 instance.'}\n\n"
                 f"Settings: {install.settings_path()}\nLog: {runlog.path()}")
         ttk.Label(win, text=text, justify="left", wraplength=640).pack(padx=20, pady=(16, 10))
@@ -746,7 +745,7 @@ class App:
             inputs=list(self.inputs), out=Path(self.out), logs=list(self.extra_logs), skip_logs=sorted(self.skip_logs),
             official_tags=self.official, patch=self.patch, placement=self.placement, convert=self.convert,
             reconvert=sorted(self.reconvert),
-            update=list(self.update_dirs), author=self.author.strip() or None, stricter_futa=self.stricter_futa,
+            update=list(self.update_dirs), author=self.author.strip() or None,
             scene_builder=self.scene_builder.strip() or None, zip=self.zip, dry_run=dry_run,
             skip_packs=sorted(self.skip_packs), skip_registries=sorted(self.skip_registries))
 
@@ -880,8 +879,9 @@ class App:
             "skip_logs": sorted(self.skip_logs), "skip_packs": sorted(self.skip_packs),
             "skip_registries": sorted(self.skip_registries), "reconvert": sorted(self.reconvert),
             "update": [str(p) for p in self.update_dirs], "out": self.out, "zip": self.zip, "patch": self.patch,
-            "placement": self.placement, "convert": self.convert, "official_tags": self.official, "stricter_futa": self.stricter_futa,
+            "placement": self.placement, "convert": self.convert, "official_tags": self.official,
             "author": self.author, "scene_builder": self.scene_builder})
+        self.settings.pop("stricter_futa", None)  # an option before 0.3.0
         _save_settings(self.settings)
 
     def _close(self) -> None:
@@ -906,7 +906,6 @@ class OptionsDialog(tk.Toplevel):
         self.placement_var = tk.BooleanVar(value=app.placement)
         self.convert_var = tk.BooleanVar(value=app.convert)
         self.official_var = tk.BooleanVar(value=app.official)
-        self.futa_var = tk.BooleanVar(value=app.stricter_futa)
         self.zip_var = tk.BooleanVar(value=app.zip)
         self.author_var = tk.StringVar(value=app.author)
         self.sb_var = tk.StringVar(value=app.scene_builder)
@@ -1009,8 +1008,6 @@ class OptionsDialog(tk.Toplevel):
         frame.columnconfigure(1, weight=1)
         ttk.Label(frame, text="Pack author").grid(row=0, column=0, sticky="w")
         ttk.Entry(frame, textvariable=self.author_var, width=30).grid(row=0, column=1, sticky="w", padx=(8, 0))
-        ttk.Checkbutton(frame, text="Stricter futa (slsb-convert.py -sf: no extra futa flag on strap-on positions)",
-                        variable=self.futa_var).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
         ttk.Label(frame, text="Earlier conversions to keep the pack hash and ids from (folders of *.slsb.json; "
                   "installed ones are found by themselves):").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 2))
         self.update_box = self._listbox(frame, 2)
@@ -1150,13 +1147,13 @@ class OptionsDialog(tk.Toplevel):
         changed = rescan or (
             self.update_dirs != app.update_dirs or self.patch_var.get() != app.patch or self.convert_var.get() != app.convert
             or self.placement_var.get() != app.placement
-            or self.official_var.get() != app.official or self.futa_var.get() != app.stricter_futa
+            or self.official_var.get() != app.official
             or self.zip_var.get() != app.zip or self.author_var.get() != app.author
             or self.sb_var.get() != app.scene_builder or self.out_var.get().strip() != app.out)
         app.inputs, app.extra_logs, app.update_dirs = self.inputs, self.logs, self.update_dirs
         app.patch, app.convert, app.official = self.patch_var.get(), self.convert_var.get(), self.official_var.get()
         app.placement = self.placement_var.get()
-        app.stricter_futa, app.zip, app.author = self.futa_var.get(), self.zip_var.get(), self.author_var.get()
+        app.zip, app.author = self.zip_var.get(), self.author_var.get()
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
         app._remember()
         self.result = "scan" if rescan else ("preview" if changed else None)

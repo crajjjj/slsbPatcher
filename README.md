@@ -12,9 +12,8 @@ for every SLAL pack:
   scene and stage ids stay exactly as the registry's author made them, so saves keep their scene
   settings. Offsets stay too, except in scenes an older converter copied 1:1 from the SLAL pack:
   those are placed the way legacy SexLab placed them (see [Placement](#placement)).
-* **the pack has no conversion yet**: it is **converted**, with the same tagging as the
-  community `slsb-convert.py` dev environment, and Scene Builder 3 writes the registry, the
-  FNIS list and the behavior files.
+* **the pack has no conversion yet**: it is **converted** by SexLab Scene Builder's own SLAL
+  import, with your action logs; it writes the registry, the FNIS list and the behavior files.
 
 Everything goes into one output folder, a mod of its own (installed in MO2, slsbPatcher makes it
 for you). Your packs and your other mods are never changed.
@@ -182,7 +181,10 @@ Only loose files are read. A pack packed into a BSA is not seen.
 ## When is a pack "already converted"?
 
 When an installed registry plays one of its animation events. A SLAL json counts as converted
-as soon as any of its animations is in a registry. If only some are, the report lists the rest:
+as soon as any of its animations is in a registry. Scene Builder 3.1.2 and later name a
+converted event after the animation's .hkx file instead of its SLAL id; slsbPatcher reads which
+file each event plays from the pack's FNIS list, and a registry counts by file names only when it
+holds at least half of the json's animations (another pack can use the same file name). If only some are, the report lists the rest:
 that usually means the pack was updated after the conversion was made. Re-convert (the tick box
 in the window, `--reconvert <json>` on the command line) converts it again, keeping the old registry's pack hash, scene ids and stage ids, and writes the
 new registry over the old one.
@@ -220,8 +222,8 @@ the same three:
 * In a stage with two or more actors, legacy SexLab shifted every actor by half the largest
   forward offset the other way, centering the group; the shift is written into the offsets.
 * An InvisFurn scene (made for FurnitureMarkerSex) gets the furniture its tag or name points at
-  when it has none. `slsb-convert.py` reads only bed, chair, wall, table and counter, and only
-  from the scene name, so it missed benches, thrones and crafting stations.
+  when it has none. Older converters read only bed, chair, wall, table and counter, and only
+  from the scene name, so they missed benches, thrones and crafting stations.
 * An InvisFurn scene was aligned to a FurnitureMarkerSex marker, which sits off the furniture
   surface P+ anchors on; its furniture offset makes up the difference, for the furniture the
   scene ends up on (chairs and beds need none).
@@ -237,27 +239,23 @@ Positions you adjusted for a stage in P+ itself are saved by P+ and stay as you 
 
 ## Converting
 
-The tagging is `slsb-convert.py` 1.3's own: tag repair, Hentairim / ASL / Anim Stage Labels,
-position tags, futa, submissive, vampire and scaling flags, furniture. Compared with running
-the dev environment:
+A new conversion is Scene Builder's own: its SLAL import makes every decision, as
+`scene_builder_cli convert` does with its tag passes on. That covers tag repair, the action logs
+(Hentairim, ASL and Anim Stage Labels among them), position tags, futa, submissive, vampire and
+scaling flags, furniture and [placement](#placement), anim objects and timers. Around it,
+slsbPatcher:
 
-* Scene Builder 3 does the work of Scene Builder 2 plus FNIS for Modders. Given the same FNIS
-  lists, its behavior files are byte-identical to FNIS for Modders' (checked on 49 lists).
-* The packs are copied to a temporary folder first; the converter's json fixes never touch the
-  installed pack.
-* It never stops to ask for a pack's animation folder: it picks the folder whose FNIS list holds
-  the pack's events.
-* With an earlier conversion (installed, or given with `--update`), stage ids are kept as well
-  as scene ids, so per-stage settings saved in P+ survive.
-* Any json with a `slate.actionlog` list is an action log, whatever its file name.
-* An animation the pack's own FNIS list plays once (`-a`) still plays once. The script drops
-  that option, so the animation looped.
-* An actor the SLAL json gives no sex (`type`) can be anyone, as in Scene Builder 3's own
-  import. The dev environment made it male, so a lesbian scene had no place for a woman.
-* In a futa scene, whether an actor has a schlong or a strap-on is read from that actor's own
-  stage settings. The script read a value left over from the scenes converted before.
-* The three [placement](#placement) rules the script leaves out are applied, as Scene Builder
-  3's own SLAL import does.
+* copies the packs to a temporary folder first, as the load order has them; nothing touches the
+  installed pack;
+* reads any json with a `slate.actionlog` list as an action log, whatever its file name (Scene
+  Builder alone reads only files named `SLATE_ActionLog...` or `Hentairim...`);
+* keeps the pack hash, scene ids and stage ids of an earlier conversion (installed, or given with
+  `--update`): P+ saves the scenes you switched off and the offsets you adjusted by those ids;
+* puts a re-converted registry in the place of the one it replaces.
+
+Before 0.3.0, slsbPatcher tagged new conversions with the community `slsb-convert.py` instead.
+Scene Builder's import carries a port of its rules with fixes, and lets fewer human positions
+take a futa actor.
 
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
@@ -279,7 +277,6 @@ one) stay in the FNIS list, but Scene Builder 3's behavior generator does not ac
 | `--reconvert NAME` | convert a SLAL json (file name or stem), or a whole mod, even though a registry covers it |
 | `-u`, `--update DIR` | folder of `*.slsb.json` from an earlier conversion, to keep its hash and ids |
 | `--author NAME` | pack author written into new conversions |
-| `--stricter-futa` | `slsb-convert.py -sf` |
 | `--zip` | also pack the output into a zip beside it |
 | `-n`, `--dry-run` | report only |
 | `-s`, `--summary` | print only the summary of the report |
@@ -302,8 +299,6 @@ and packs `Release/slsbPatcher-<version>.zip`.
 
 slsbPatcher is GPL-3.0. It contains:
 
-* `slsb-convert.py` by the SLP-Community contributors (GPL-3.0), in `slsbpatcher/vendor`, with the
-  local changes listed at the top of the file;
 * the patch rules of SLATE NG (GPL-3.0);
 * `scene_builder_cli.exe`, built from SexLab Scene Builder by Scrab, I unpause, Miss Corruption and
   BabyImpala (Apache-2.0), from BabyImpala's fork.
