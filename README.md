@@ -137,6 +137,10 @@ logs, patch, placement and convert on or off, P+ official tags, the converter se
 folder. The window remembers everything, ticks included, in `slsbPatcher.settings.json` beside
 the exe, so the next time it opens it previews at once and Run is one click.
 
+An output folder chosen there wins over the MO2 setting. It must be empty (an MO2 mod holding
+only its `meta.ini` counts) or an earlier slsbPatcher output, and under MO2 it may not be inside
+the game's Data folder. Clear the field to follow MO2 again.
+
 ## Command line
 
 `slsbPatcher-cli.exe` does the same work without the window:

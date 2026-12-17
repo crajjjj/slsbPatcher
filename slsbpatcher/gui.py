@@ -810,10 +810,9 @@ class App:
             self.status_var.set("Menu > Options to add your load order.")
             return
         if kind == "run":
-            out = Path(self.out)
-            if not engine.out_is_usable(out):
-                messagebox.showerror("slsbPatcher", f"{out} is not empty and is not an slsbPatcher output.\n\n"
-                                     "Choose another output folder in Menu > Options.")
+            refusal = engine.out_refusal(Path(self.out))
+            if refusal:
+                messagebox.showerror("slsbPatcher", f"{refusal}.\n\nChange the output folder in Menu > Options.")
                 return
         self._remember()
         options = self._options_for(dry_run=(kind == "preview"))

@@ -527,6 +527,7 @@ class Mo2Tests(unittest.TestCase):
             with mock.patch.object(gamedata, "under_mo2_vfs", return_value=True):
                 self.assertFalse(engine.out_is_usable(data))
                 self.assertFalse(engine.out_is_usable(data / "slsbPatcher Output"))
+                self.assertIn("Data folder", engine.out_refusal(data / "slsbPatcher Output"))
                 with self.assertRaises(RuntimeError):
                     engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/A.slr": b"a"})
             self.assertEqual(sorted(p.name for p in data.iterdir()), ["Skyrim.esm"])

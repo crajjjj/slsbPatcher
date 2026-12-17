@@ -75,8 +75,9 @@ def main(argv=None, explorer: bool = False) -> int:
         out = install.default_out()
     else:
         out = Path.cwd() / install.OUTPUT_MOD
-    if not args.dry_run and not engine.out_is_usable(out):
-        print(f"{out} is not empty and is not an slsbPatcher output; pick another --out")
+    refusal = None if args.dry_run else engine.out_refusal(out)
+    if refusal:
+        print(refusal)
         return 2
     options = engine.Options(
         inputs=args.inputs, out=out, logs=args.logs, installed_logs=not args.no_installed_logs,

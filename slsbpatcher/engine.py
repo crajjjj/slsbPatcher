@@ -327,6 +327,16 @@ def out_is_usable(out: Path) -> bool:
     return gamedata.is_game_data(out) or (out.name.lower() == "overwrite" and gamedata.is_mo2_instance(out.parent))
 
 
+def out_refusal(out: Path) -> str | None:
+    """Why slsbPatcher will not write into this folder, or None when it may."""
+    if out_is_usable(out):
+        return None
+    if gamedata.under_mo2_vfs() and _in_game_data(out):
+        return (f"{out} is in the game's Data folder: under MO2, writing there changes other mods' files. "
+                "Pick a mod folder, or leave the output folder unset so it follows MO2")
+    return f"{out} is not empty and is not an slsbPatcher output; pick another output folder"
+
+
 def _plural(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
 
@@ -354,11 +364,9 @@ def _remove_stale(out: Path, files: set[str]) -> None:
 
 def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes]) -> None:
     out = options.out.resolve()
-    if not out_is_usable(out):
-        if gamedata.under_mo2_vfs() and _in_game_data(out):
-            raise RuntimeError(f"{out} is in the game's Data folder: under MO2, writing there changes other mods' files. "
-                               f"Leave the output folder empty in the options, or pick a mod folder")
-        raise RuntimeError(f"{out} is not empty and is not an slsbPatcher output; pick another output folder")
+    refusal = out_refusal(out)
+    if refusal:
+        raise RuntimeError(refusal)
     out.mkdir(parents=True, exist_ok=True)
     _remove_stale(out, set(out_files))
     for rel, content in sorted(out_files.items()):
