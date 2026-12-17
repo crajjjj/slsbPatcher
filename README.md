@@ -80,8 +80,14 @@ installed: conversions use their animation files.
 To **update slsbPatcher**, install the new zip over the `slsbPatcher` mod and choose *Merge*. The
 executable entry keeps working, and your ticks, the animations you left out and the log stay
 (`slsbPatcher.settings.json` and `slsbPatcher.log` live in the `slsbPatcher` mod folder; *Replace*
-would delete them). To **undo** everything slsbPatcher
-did, untick `slsbPatcher Output`. To **remove** it, delete the two mods and the executable entry.
+would delete them). To **undo** everything slsbPatcher did, untick `slsbPatcher Output`. To
+**remove** it, delete the two mods and the executable entry.
+
+**Save your settings before you update your modlist.** If slsbPatcher came with a modlist (one
+installed with Wabbajack, for example), updating that list reinstalls its mods and resets the
+`slsbPatcher` mod folder: your settings are gone, the ticks and the animations you left out
+among them. Copy `slsbPatcher.settings.json` out of `<your MO2>\mods\slsbPatcher` before the
+update and put it back afterwards.
 
 Started outside MO2 (the exe double-clicked in its mod folder), it writes the mod
 `slsbPatcher Output` itself, replacing it whole.
