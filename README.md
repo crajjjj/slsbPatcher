@@ -285,6 +285,11 @@ take a futa actor.
 FNIS options other than `md`, `o`, `a` and `Tn` (Baka's `-Tsoundplay...` sound triggers, for
 one) stay in the FNIS list, but Scene Builder 3's behavior generator does not act on them.
 
+Only SLAL packs can be converted. **ZaZ Animation Pack** is not one: it registers its scenes with
+its own script, which P+ does not run, so under P+ its scenes exist only when an SLSB conversion
+of ZaZ is installed. The report says so when ZaZ is installed without one. Once a conversion is
+installed, slsbPatcher patches it like any other registry.
+
 ## Leaving animations out
 
 Animations you do not want can be left out of conversions: they get no scene in the registry,

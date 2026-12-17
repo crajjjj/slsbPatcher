@@ -145,6 +145,7 @@ class Outcome:
     # since the installed SLAL json does not have them (an older pack winning, or scenes made by hand)
     reconvert_drops: list[tuple[str, str, list[str]]] = field(default_factory=list)
     unmatched: list[str] = field(default_factory=list)
+    zaz_unconverted: str = ""  # the mod holding ZaZ Animation Pack when no registry plays its animations
     skipped_official: int = 0
     problems: list[str] = field(default_factory=list)
     written: int = 0
@@ -293,6 +294,22 @@ def scan(inputs: list[Path], extra_logs: list[Path]) -> Scan:
     registries = _load_registries(data, problems)
     slal = _load_slal(data, registries, problems)
     return Scan(list(inputs), data, installed, extra, registries, slal, problems, time.time() - started)
+
+
+ZAZ_PLUGIN = "zazanimationpack.esm"
+
+
+def zaz_unconverted(data: gamedata.GameData, events: set[str]) -> str:
+    """The mod holding ZaZ Animation Pack when no registry plays its animations, else "".
+
+    ZaZ is no SLAL pack: it registers its scenes with its own script, which P+ does not run, so
+    nothing converts it. Its animations are named Zap* and ZazAP*; packs that only borrow the name
+    (BakaFactory's Babo_Zaz*, Devious Devices' DDC_*) do not count.
+    """
+    plugin = data.files(ZAZ_PLUGIN)
+    if not plugin or any(event.lower().startswith(("zap", "zazap")) for event in events):
+        return ""
+    return plugin[0].layer.name
 
 
 def is_skipped(log_file: actionlog.LogFile, skip_logs: list[str]) -> bool:
@@ -514,6 +531,7 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
 
     known = {actionlog.lower(actionlog.trim(s.name)) for r in registries for s in r.parsed.scenes}
     outcome.unmatched = sorted(name for name in logs.scene_names() - matched if name not in known)
+    outcome.zaz_unconverted = zaz_unconverted(data, all_events)
 
     if not options.dry_run and out_files:
         _write_output(options, outcome, out_files)
@@ -645,6 +663,12 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
                      f"({_plural(missing, 'animation')} in no registry; re-convert to add them): {names}")
     if o.unmatched:
         lines.append(f"  {_plural(len(o.unmatched), 'scene')} named in the logs are not installed (listed in the details).")
+    if o.zaz_unconverted:
+        mod = "" if "zaz animation pack" in o.zaz_unconverted.lower() else f" ({o.zaz_unconverted})"
+        lines.append(f"  ZaZ Animation Pack{mod} has no P+ registry, so its scenes are not in the game. "
+                     "It is no SLAL pack: ZaZ registers its scenes with its own script, which P+ does not run, so "
+                     "there is nothing to convert. Install an SLSB conversion of ZaZ; slsbPatcher then patches it "
+                     "like any other registry.")
     if o.skipped_official:
         lines.append(f"  {_plural(o.skipped_official, 'log line')} naming P+ official tags were left out of the patch.")
     if o.problems:

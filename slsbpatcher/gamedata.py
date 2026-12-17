@@ -113,6 +113,9 @@ def _listing(folder: Path) -> list[Path]:
 
 
 def _interesting_files(root: Path, walk_meshes: bool = True):
+    for path in _listing(root):  # plugins, to tell which animation mods are installed
+        if path.suffix.lower() in (".esm", ".esp", ".esl") and path.is_file():
+            yield path
     slanims = _child(root, "SLAnims")
     if slanims:
         for sub, suffix in (("json", ".json"), ("source", ".txt")):

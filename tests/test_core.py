@@ -532,6 +532,21 @@ class Mo2Tests(unittest.TestCase):
                     engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/A.slr": b"a"})
             self.assertEqual(sorted(p.name for p in data.iterdir()), ["Skyrim.esm"])
 
+    def test_zaz_without_a_registry_is_reported(self):
+        """ZaZ registers its scenes by script, so only an installed conversion brings them to P+."""
+        from slsbpatcher import engine
+        with tempfile.TemporaryDirectory() as tmp:
+            data_folder = Path(tmp, "Data")
+            (data_folder / "SKSE").mkdir(parents=True)
+            data = gamedata.load([data_folder])
+            self.assertEqual(engine.zaz_unconverted(data, set()), "")  # no ZaZ installed
+            (data_folder / "ZaZAnimationPack.esm").write_bytes(b"TES4")
+            data = gamedata.load([data_folder])
+            self.assertEqual(engine.zaz_unconverted(data, set()), "Data")
+            self.assertEqual(engine.zaz_unconverted(data, {"Babo_ZazPillory01_A1_S1", "DDC_B_CXCross_Face_A1_S1"}), "Data")
+            self.assertEqual(engine.zaz_unconverted(data, {"ZapArmbDoggy01_A1_S1"}), "")
+            self.assertEqual(engine.zaz_unconverted(data, {"ZazAPPillSXEnterB"}), "")
+
     def test_output_mod_keeps_its_meta_ini(self):
         """An MO2 mod made for the output is written into, its meta.ini kept, stale files removed."""
         from slsbpatcher import engine
