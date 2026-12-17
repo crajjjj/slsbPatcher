@@ -145,6 +145,7 @@ class Outcome:
     skipped_official: int = 0
     problems: list[str] = field(default_factory=list)
     written: int = 0
+    written_files: list[str] = field(default_factory=list)  # Data-relative paths this run wrote
     out: Path | None = None
     summary: list[str] = field(default_factory=list)
     report: list[str] = field(default_factory=list)
@@ -303,21 +304,49 @@ def selected_logs(found: Scan, options: Options) -> actionlog.ActionLogs:
 
 
 def out_is_usable(out: Path) -> bool:
-    """An output folder may be replaced only when it is empty or an earlier slsbPatcher output."""
-    return not out.exists() or not any(out.iterdir()) or (out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]).is_file()
+    """An output folder may be replaced only when it is empty or an earlier slsbPatcher output.
+
+    The game's Data folder is usable too: it is written into, never replaced (see `_write_output`).
+    """
+    return (not out.exists() or not any(out.iterdir()) or gamedata.is_game_data(out)
+            or (out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]).is_file())
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
 
 
+def _remove_stale(out: Path, files: set[str]) -> None:
+    """Delete what the previous run wrote into the game's Data folder and this one does not.
+
+    Started from MO2, those files sit in overwrite or in the mod MO2 sends the program's files
+    to; that is the folder holding the previous run's manifest, so only files in it go.
+    """
+    marker = out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]
+    try:
+        previous = set(json.loads(marker.read_text(encoding="utf-8")).get("files", []))
+    except (OSError, ValueError, AttributeError):
+        return
+    held = gamedata.real_path(marker) if gamedata.under_mo2_vfs() else marker
+    if held is None:
+        return
+    home = held.parent.parent
+    for rel in sorted(previous - files):
+        path = home.joinpath(*rel.split("/"))
+        if path.is_file():
+            path.unlink()
+
+
 def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes]) -> None:
     out = options.out.resolve()
     if not out_is_usable(out):
         raise RuntimeError(f"{out} is not empty and is not an slsbPatcher output; pick another output folder")
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    if gamedata.is_game_data(out):
+        _remove_stale(out, set(out_files))
+    else:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
     for rel, content in sorted(out_files.items()):
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -327,7 +356,7 @@ def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes
     marker = out / gamedata.OUTPUT_MARKER[0]
     marker.mkdir(exist_ok=True)
     (marker / gamedata.OUTPUT_MARKER[1]).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    outcome.written, outcome.out = len(out_files), out
+    outcome.written, outcome.written_files, outcome.out = len(out_files), sorted(out_files), out
 
 
 def execute(options: Options, found: Scan | None = None) -> Outcome:
@@ -465,12 +494,20 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         marker = outcome.out / gamedata.OUTPUT_MARKER[0]
         (marker / "report.txt").write_text("\n".join(outcome.report) + "\n", encoding="utf-8")
         if options.zip:
-            archive = outcome.out.with_suffix(".zip")
-            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
-                for path in sorted(outcome.out.rglob("*")):
-                    if path.is_file():
-                        zf.write(path, path.relative_to(outcome.out).as_posix())
+            # Only what this run wrote: in the game's Data folder everything else is the game.
+            written = sorted(outcome.written_files) + [f"{gamedata.OUTPUT_MARKER[0]}/{name}"
+                                                        for name in (gamedata.OUTPUT_MARKER[1], "report.txt")]
+            with zipfile.ZipFile(zip_path(outcome.out), "w", zipfile.ZIP_DEFLATED) as zf:
+                for rel in written:
+                    zf.write(outcome.out.joinpath(*rel.split("/")), rel)
     return outcome
+
+
+def zip_path(out: Path) -> Path:
+    """Beside the output folder; for the game's Data folder, in the slsbPatcher folder of the output."""
+    if gamedata.is_game_data(out):
+        return out / gamedata.OUTPUT_MARKER[0] / "slsbPatcher Output.zip"
+    return out.with_suffix(".zip")
 
 
 def by_mod(patched: list[PatchedRegistry]) -> list[tuple[str, list[PatchedRegistry]]]:
@@ -585,12 +622,16 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
         lines.append("  Preview only: nothing was written.")
     elif o.out:
         lines.append(f"  Wrote {_plural(o.written, 'file')} to {o.out}")
-        lines.append("  Install that folder as a mod with the highest priority (MO2: bottom of the left pane).")
+        if gamedata.is_game_data(o.out):
+            lines.append("  Started from MO2, that is MO2's overwrite, or the mod this executable creates files in. Keep it "
+                         "enabled at the highest priority.")
+        else:
+            lines.append("  Install that folder as a mod with the highest priority (MO2: bottom of the left pane).")
         lines.append("  Keep the mods it was made from enabled: the output holds only the files that changed.")
         if o.converted:
             lines.append("  It holds new conversions: run Pandora (or Nemesis) afterwards, and keep the SLAL packs installed.")
         if o.options.zip:
-            lines.append(f"  Packed {o.out.with_suffix('.zip')}")
+            lines.append(f"  Packed {zip_path(o.out)}")
     else:
         lines.append("  Nothing to write.")
     lines.append(f"  ({seconds:.1f} s)")

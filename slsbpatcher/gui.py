@@ -138,7 +138,7 @@ class App:
         self.skip_animations: list[str] = list(s.get("skip_animations", []))  # names, or * patterns
         self.reconvert = set(s.get("reconvert", []))
         self.update_dirs = [Path(p) for p in s.get("update", [])]
-        self.out = s.get("out", str(install.default_out()))
+        self.out = s.get("out") or str(install.default_out())  # saved only when chosen: the default depends on how it starts
         self.zip = bool(s.get("zip", False))
         self.patch = bool(s.get("patch", True))
         self.placement = bool(s.get("placement", True))
@@ -912,7 +912,7 @@ class App:
             "skip_logs": sorted(self.skip_logs), "skip_packs": sorted(self.skip_packs),
             "skip_registries": sorted(self.skip_registries), "reconvert": sorted(self.reconvert),
             "skip_animations": list(self.skip_animations),
-            "update": [str(p) for p in self.update_dirs], "out": self.out, "zip": self.zip, "patch": self.patch,
+            "update": [str(p) for p in self.update_dirs], "out": "" if self.out == str(install.default_out()) else self.out, "zip": self.zip, "patch": self.patch,
             "placement": self.placement, "convert": self.convert, "official_tags": self.official,
             "author": self.author, "scene_builder": self.scene_builder})
         self.settings.pop("stricter_futa", None)  # an option before 0.3.0

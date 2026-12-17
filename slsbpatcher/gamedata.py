@@ -235,19 +235,18 @@ def mo2_instance_of(path: Path) -> Mo2Instance | None:
     return None
 
 
-def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:
-    """Where a program MO2 started from a mod really is, given where it sees itself.
+def is_game_data(folder: Path) -> bool:
+    """The game's Data folder (as MO2's VFS shows it, or the real one): never replaced whole."""
+    return _child(folder, "Skyrim.esm") is not None
 
-    MO2 runs an exe that lives in a mod from the exe's place in the virtual game Data folder,
-    so the program finds itself in `<game>/Data`. Files it then writes beside itself land in
-    MO2's overwrite. This finds the instance whose game Data folder that is (looking above
-    that folder, above the working folder and among the global instances) and returns the
-    folder of the enabled mod, highest priority first, that holds the exe.
+
+def instance_of_data(path: Path, cwd: Path | None = None) -> tuple[Mo2Instance, Path] | None:
+    """The MO2 instance whose game Data folder holds `path`, and `path` relative to that folder.
+
+    Looks above `path`, above and at the working folder, and among the global instances.
     """
-    virtual_exe = virtual_exe.resolve()
-    candidates = list(virtual_exe.parents)[:6] + (list(cwd.resolve().parents)[:6] if cwd else [])
-    if cwd:
-        candidates.insert(0, cwd.resolve())
+    path = path.resolve()
+    candidates = ([cwd.resolve()] + list(cwd.resolve().parents)[:6] if cwd else []) + list(path.parents)[:6]
     local = os.environ.get("LOCALAPPDATA")
     if local and Path(local, "ModOrganizer").is_dir():  # global instances
         candidates += sorted(p for p in Path(local, "ModOrganizer").iterdir() if p.is_dir())
@@ -261,16 +260,34 @@ def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:
         if data is None:
             continue
         try:
-            rel = virtual_exe.parent.relative_to(data.resolve())
+            return instance, path.relative_to(data.resolve())
         except ValueError:
             continue
-        for layer in reversed(mo2_layers(instance.folder) or []):  # highest priority first
-            if layer.game:
-                continue
-            home = _child(layer.root, *rel.parts)
-            if home and _child(home, virtual_exe.name):
-                return home
     return None
+
+
+def real_path(virtual: Path, cwd: Path | None = None) -> Path | None:
+    """The real file behind a path in an MO2 instance's virtual game Data folder: the copy in
+    the highest priority enabled mod (or overwrite) that has it, or None."""
+    found = instance_of_data(virtual, cwd)
+    if not found:
+        return None
+    instance, rel = found
+    for layer in reversed(mo2_layers(instance.folder) or []):  # highest priority first
+        if not layer.game and (path := _child(layer.root, *rel.parts)):
+            return path
+    return None
+
+
+def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:
+    """Where a program MO2 started from a mod really is, given where it sees itself.
+
+    MO2 runs an exe that lives in a mod from the exe's place in the virtual game Data folder,
+    so the program finds itself in `<game>/Data`, and files it writes beside itself land in
+    MO2's overwrite. This is the folder of the mod that holds the exe.
+    """
+    path = real_path(virtual_exe, cwd)
+    return path.parent if path else None
 
 
 def mo2_layers(folder: Path) -> list[Layer] | None:

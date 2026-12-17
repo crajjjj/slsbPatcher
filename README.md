@@ -40,42 +40,50 @@ their licenses, no game files:
 
 ### With Mod Organizer 2 (recommended)
 
-Set it up like Pandora: a mod that holds the program, and an executable entry that runs it.
+Set it up like Pandora: a mod that holds the program, an executable entry that runs it, and an
+empty mod that receives what it writes.
 
 1. **Install the zip as a mod.** In MO2, *Install a new mod from an archive* (the disc icon,
    or drag the zip onto the left pane), and name it `slsbPatcher`. MO2 will say the archive
    does not look like a mod, because it has no game data: choose to install it anyway.
 2. **Enable the mod.** Tick `slsbPatcher` in the left pane. MO2 only runs a program that sits
    inside a mod when that mod is enabled. Its position in the list does not matter.
-3. **Add the executable.** Open *Tools > Executables* (the gear icon, or Ctrl+E), press the
+3. **Make the output mod.** Right-click the left pane, *Create empty mod*, name it
+   `slsbPatcher Output`, tick it and drag it to the bottom of the left pane (the highest
+   priority), so its registries win over the originals.
+4. **Add the executable.** Open *Tools > Executables* (the gear icon, or Ctrl+E), press the
    `+` and choose *Add from file*, then pick `<your MO2>\mods\slsbPatcher\slsbPatcher.exe`.
    The fields:
    * *Title*: `slsbPatcher`
    * *Binary*: the path you just picked
    * *Start in* and *Arguments*: leave empty
-   * *Create files in mod instead of overwrite*: leave **off**. slsbPatcher writes its own mod
-     and never touches `overwrite`.
+   * *Create files in mod instead of overwrite*: **on**, and pick `slsbPatcher Output`.
 
    Press *OK*. `slsbPatcher` now appears in the executables drop-down next to *Run*.
-4. **Run it.** Pick `slsbPatcher` in the drop-down and press *Run*. The window opens, finds the
+5. **Run it.** Pick `slsbPatcher` in the drop-down and press *Run*. The window opens, finds the
    MO2 it is installed in, reads the profile MO2 has selected, and previews at once. Look at
    the report, untick what you want left alone, press the big **Run** button, then **close
-   slsbPatcher**. MO2 waits for it and refreshes when it closes.
-5. **Enable the output.** MO2 now lists a new mod, **`slsbPatcher Output`**. Tick it and drag it
-   to the bottom of the left pane (the highest priority), so its registries win over the
-   originals. If the report says packs were converted, run Pandora (or Nemesis) afterwards.
-   **Keep your conversion mods and SLAL packs enabled.** The output holds only the files that
-   changed (the patched registries, new conversions) and lays them over the originals; with the
-   originals disabled, SexLab P+ has almost no scenes left and nothing starts.
+   slsbPatcher**. It writes into the game's Data folder through MO2, which puts the files in
+   `slsbPatcher Output` (in `overwrite`, without step 4's setting). If the report says packs
+   were converted, run Pandora (or Nemesis) afterwards.
 
-From then on it is steps 4 and 5: slsbPatcher replaces `slsbPatcher Output` on every run and
-always reads your original files, never its own earlier output, so you can re-run after every
-new action log or pack. Keep the SLAL packs installed: conversions use their animation files.
+**Keep your conversion mods and SLAL packs enabled.** The output holds only the files that
+changed (the patched registries, new conversions) and lays them over the originals; with the
+originals disabled, SexLab P+ has almost no scenes left and nothing starts.
+
+From then on it is step 5. slsbPatcher always reads your original files, never its own earlier
+output (the mod holding its `slsbPatcher\manifest.json`), so you can re-run after every new
+action log or pack. On a re-run it replaces its files and deletes the ones the earlier run wrote
+and this one does not, only from the mod holding that earlier output. Keep the SLAL packs
+installed: conversions use their animation files.
 
 To **update slsbPatcher**, install the new zip over the `slsbPatcher` mod (MO2: *Replace*). The
 executable entry keeps working; the ticks you made and the log stay (`slsbPatcher.settings.json`
-and `slsbPatcher.log` live in the mod folder). To **undo** everything slsbPatcher did, untick
-`slsbPatcher Output`. To **remove** it, delete the two mods and the executable entry.
+and `slsbPatcher.log` live in the `slsbPatcher` mod folder). To **undo** everything slsbPatcher
+did, untick `slsbPatcher Output`. To **remove** it, delete the two mods and the executable entry.
+
+Started outside MO2 (the exe double-clicked in its mod folder), it writes the mod
+`slsbPatcher Output` itself, replacing it whole.
 
 If you prefer the command line, add `slsbPatcher-cli.exe` as an executable the same way.
 Started with no arguments it does a full run on the selected profile and waits for Enter
