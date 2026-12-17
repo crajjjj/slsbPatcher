@@ -9,6 +9,9 @@
 #      the json's own events instead of asking on stdin (that crashed headless runs).
 #   3. rglob(recurse_symlinks=True) is Python 3.13 only; the kwarg is dropped.
 #   4. The script no longer runs when imported.
+#   5. A futa scene's schlong / strap-on check reads that actor's own stage params. The
+#      shared StoredData.tmp_params string it read is never reset between scenes, and its
+#      update overwrites it, so the answer depended on the scenes converted before.
 from typing import ClassVar, Iterable, TextIO, Any
 from datetime import datetime
 from pprint import pprint
@@ -1036,16 +1039,20 @@ class ActorUtils:
                 scene_pos['dead'] = True
 
     @staticmethod
-    def process_pos_flag_futa_2(scene_tags:list[str], scene_pos:dict[str,Any], pos_num:int, actor_key:str):
+    def process_pos_flag_futa_2(scene_tags:list[str], scene_pos:dict[str,Any], pos_num:int, actor_key:str, actor_data:dict[str,Any]):
         if 'futa' not in scene_tags:
             return
+        # slsbPatcher: 5 - this actor's own stage params instead of StoredData.tmp_params
+        stage_params = actor_data.get(f'{actor_key}_stage_params', {}).values()
+        has_schlong = any(params.get('sos') for params in stage_params)
+        has_strap_on = any(str(params.get('strap_on')).lower() == 'true' for params in stage_params)
         if 'anubs' in scene_tags and ('ff' in scene_tags or 'fff' in scene_tags):
-            if actor_key[1:] in StoredData.tmp_params['has_schlong']:
+            if has_schlong:
                 if pos_num == int(actor_key[1:]) - 1:
                     scene_pos['sex']['female'] = False
                     scene_pos['sex']['futa'] = True
         if 'flufyfox' in scene_tags or 'milky' in scene_tags:
-            if actor_key[1:] in StoredData.tmp_params['has_strap_on']:
+            if has_strap_on:
                 if pos_num == int(actor_key[1:]) - 1:
                     scene_pos['sex']['female'] = False
                     scene_pos['sex']['futa'] = True
@@ -1221,7 +1228,7 @@ class ParamUtils:
                             ParamUtils.process_actor_params(source_actor_data, stage_pos, stage_num, pos_num, actor_key)
                         elif mode == 'Scene':
                             # Actor-Specific Fine Tuning
-                            ActorUtils.process_pos_flag_futa_2(scene_tags, scene_pos, pos_num, actor_key)
+                            ActorUtils.process_pos_flag_futa_2(scene_tags, scene_pos, pos_num, actor_key, source_actor_data)  # slsbPatcher: 5
                             ActorUtils.allow_flexible_futa(scene_tags, scene_pos, pos_num, actor_key, 3)
 
     @staticmethod

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from slsbpatcher import actionlog, convert, gamedata, patcher, placement, slr
+from slsbpatcher.vendor import slsb_convert as sc
 
 
 def _str(text: str) -> bytes:
@@ -182,18 +183,23 @@ class ConvertHelperTests(unittest.TestCase):
         """Scene Builder 3's enriched import goes back to the plain SLAL read."""
         slal = {"name": "P", "animations": [{"name": "S", "tags": "Billyy, Rough,,Leg Up ", "actors": [
             {"type": "Female", "stages": [{"id": "P_S_A1_S1"}]},
-            {"type": "CreatureMale", "stages": [{"id": "P_S_A2_S1"}]}]}]}
+            {"type": "CreatureMale", "stages": [{"id": "P_S_A2_S1"}]},
+            {"type": "type", "stages": [{"id": "P_S_A3_S1"}]}]}]}
         offset = {"x": 1.0, "y": 5.0, "z": 0.0, "r": 0.0}
         stage = {"id": "st000001", "name": "S_S1", "tags": [], "extra": {"fixed_len": 9000.0, "nav_text": "", "sound": "Sucking"},
                  "positions": [{"event": ["S_A1_S1"], "anim_obj": "AOx", "offset": dict(offset), "tags": ["pVaginal"],
                                 "slal_opts": {"event_name": "P_S_A1_S1", "foot_ik_disable": True, "fnis_opts": ["a", "T10"]}},
                                {"event": ["S_A2_S1"], "anim_obj": "", "offset": dict(offset), "tags": [],
-                                "slal_opts": {"event_name": "P_S_A2_S1", "foot_ik_disable": False, "fnis_opts": []}}]}
+                                "slal_opts": {"event_name": "P_S_A2_S1", "foot_ik_disable": False, "fnis_opts": []}},
+                               {"event": ["S_A3_S1"], "anim_obj": "", "offset": dict(offset), "tags": [],
+                                "slal_opts": {"event_name": "P_S_A3_S1"}}]}
         scene = {"id": "sc000001", "name": "S", "stages": [stage], "tags": ["billyy", "Dominant"], "private": True,
                  "furniture": {"furni_types": ["Table"], "allow_bed": True, "offset": dict(offset)},
                  "positions": [{"sex": {"male": False, "female": True, "futa": True}, "race": "Human", "scale": 1.1,
                                 "submissive": True, "vampire": False, "dead": True},
                                {"sex": {"male": True, "female": True, "futa": False}, "race": "Wolf", "scale": 1.0,
+                                "submissive": False, "vampire": False, "dead": False},
+                               {"sex": {"male": False, "female": True, "futa": False}, "race": "Human", "scale": 1.0,
                                 "submissive": False, "vampire": False, "dead": False}]}
         with tempfile.TemporaryDirectory() as tmp:
             json_path = Path(tmp, "P.json")
@@ -208,7 +214,7 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertNotIn("hkx_dirs", project)
         out = project["scenes"]["sc000001"]
         positions = out["stages"][0]["positions"]
-        self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"]])
+        self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"], ["P_S_A3_S1"]])
         self.assertEqual(positions[0], {"event": ["P_S_A1_S1"], "anim_obj": "", "tags": [],
                                         "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0},
                                         "slal_opts": {"event_name": "P_S_A1_S1", "fnis_opts": ["a"]}})
@@ -218,10 +224,27 @@ class ConvertHelperTests(unittest.TestCase):
         self.assertEqual((out["tags"], out["private"]), ([], False))
         self.assertEqual(out["furniture"]["furni_types"], ["None"])
         self.assertEqual([p["sex"] for p in out["positions"]], [{"male": False, "female": True, "futa": False},
-                                                                {"male": True, "female": False, "futa": False}])
+                                                                {"male": True, "female": False, "futa": False},
+                                                                {"male": True, "female": True, "futa": True}])
         self.assertEqual((out["positions"][0]["scale"], out["positions"][0]["submissive"], out["positions"][0]["dead"]),
                          (1.0, False, False))
         self.assertEqual(out["positions"][1]["race"], "Wolf")
+
+    def test_futa_from_the_actors_own_stage_params(self):
+        """slsb-convert.py patch 5: not from StoredData.tmp_params, which carries over between scenes."""
+        def flag(tags, params, pos_num=0, actor_key="a1"):
+            position = {"sex": {"male": False, "female": True, "futa": False}}
+            sc.ActorUtils.process_pos_flag_futa_2(tags, position, pos_num, actor_key,
+                                                  {f"{actor_key}_stage_params": dict(enumerate(params))})
+            return position["sex"]
+        female, futa = {"male": False, "female": True, "futa": False}, {"male": False, "female": False, "futa": True}
+        sc.StoredData.tmp_params.update(has_schlong="1", has_strap_on="1")  # what an earlier scene left behind
+        anubs, flufy = ["futa", "anubs", "ff"], ["futa", "flufyfox"]
+        self.assertEqual(flag(anubs, [{"sos": 0}, {"sos": 7}]), futa)
+        self.assertEqual(flag(anubs, [{"sos": 0}, {"sos": 0}]), female)
+        self.assertEqual(flag(flufy, [{"strap_on": "False"}, {"strap_on": True}]), futa)
+        self.assertEqual(flag(flufy, [{"strap_on": "False"}]), female)
+        self.assertEqual(flag(anubs, [{"sos": 7}], pos_num=1), female)  # another actor's slot
 
     def test_center_shift(self):
         self.assertEqual(placement.center_shift([0.0, 10.0]), -5.0)

@@ -237,9 +237,9 @@ Positions you adjusted for a stage in P+ itself are saved by P+ and stay as you 
 
 ## Converting
 
-The tagging is `slsb-convert.py` 1.3's own, unchanged: tag repair, Hentairim / ASL / Anim Stage
-Labels, position tags, futa, submissive, vampire and scaling flags, furniture. Compared with
-running the dev environment:
+The tagging is `slsb-convert.py` 1.3's own: tag repair, Hentairim / ASL / Anim Stage Labels,
+position tags, futa, submissive, vampire and scaling flags, furniture. Compared with running
+the dev environment:
 
 * Scene Builder 3 does the work of Scene Builder 2 plus FNIS for Modders. Given the same FNIS
   lists, its behavior files are byte-identical to FNIS for Modders' (checked on 49 lists).
@@ -252,6 +252,10 @@ running the dev environment:
 * Any json with a `slate.actionlog` list is an action log, whatever its file name.
 * An animation the pack's own FNIS list plays once (`-a`) still plays once. The script drops
   that option, so the animation looped.
+* An actor the SLAL json gives no sex (`type`) can be anyone, as in Scene Builder 3's own
+  import. The dev environment made it male, so a lesbian scene had no place for a woman.
+* In a futa scene, whether an actor has a schlong or a strap-on is read from that actor's own
+  stage settings. The script read a value left over from the scenes converted before.
 * The three [placement](#placement) rules the script leaves out are applied, as Scene Builder
   3's own SLAL import does.
 

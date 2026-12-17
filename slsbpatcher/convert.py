@@ -173,7 +173,12 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
             actors = animation.get("actors", [])
             for n, position in enumerate(scene.get("positions", [])):
                 kind = str(actors[n].get("type", "male")).lower() if n < len(actors) else "male"
-                position["sex"] = {"male": kind not in _FEMALE, "female": kind in _FEMALE, "futa": False}
+                if kind == "type":
+                    # SLAL's actor of either sex: Scene Builder 3 takes any, Scene Builder 2 took male
+                    # only, which left e.g. a lesbian scene with no place for a woman.
+                    position["sex"] = {"male": True, "female": True, "futa": True}
+                else:
+                    position["sex"] = {"male": kind not in _FEMALE, "female": kind in _FEMALE, "futa": False}
                 position.update(scale=1.0, submissive=False, vampire=False, dead=False)
         path.write_text(json.dumps(project, indent=2), encoding="utf-8")
 
