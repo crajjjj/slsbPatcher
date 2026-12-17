@@ -184,30 +184,33 @@ class ConvertHelperTests(unittest.TestCase):
             {"type": "CreatureMale", "stages": [{"id": "P_S_A2_S1"}]}]}]}
         offset = {"x": 1.0, "y": 5.0, "z": 0.0, "r": 0.0}
         stage = {"id": "st000001", "name": "S_S1", "tags": [], "extra": {"fixed_len": 9000.0, "nav_text": "", "sound": "Sucking"},
-                 "positions": [{"event": ["S_A1_S1"], "event_name": "P_S_A1_S1", "anim_obj": "AOx", "offset": dict(offset),
-                                "tags": ["pVaginal"], "foot_ik_disable": True},
-                               {"event": ["S_A2_S1"], "event_name": "P_S_A2_S1", "anim_obj": "", "offset": dict(offset),
-                                "tags": [], "foot_ik_disable": False}]}
+                 "positions": [{"event": ["S_A1_S1"], "anim_obj": "AOx", "offset": dict(offset), "tags": ["pVaginal"],
+                                "slal_opts": {"event_name": "P_S_A1_S1", "foot_ik_disable": True, "fnis_opts": ["a", "T10"]}},
+                               {"event": ["S_A2_S1"], "anim_obj": "", "offset": dict(offset), "tags": [],
+                                "slal_opts": {"event_name": "P_S_A2_S1", "foot_ik_disable": False, "fnis_opts": []}}]}
         scene = {"id": "sc000001", "name": "S", "stages": [stage], "tags": ["billyy", "Dominant"], "private": True,
                  "furniture": {"furni_types": ["Table"], "allow_bed": True, "offset": dict(offset)},
                  "positions": [{"sex": {"male": False, "female": True, "futa": True}, "race": "Human", "scale": 1.1,
-                                "submissive": True, "vampire": False, "dead": True, "add_cum": 0},
+                                "submissive": True, "vampire": False, "dead": True},
                                {"sex": {"male": True, "female": True, "futa": False}, "race": "Wolf", "scale": 1.0,
-                                "submissive": False, "vampire": False, "dead": False, "add_cum": 0}]}
+                                "submissive": False, "vampire": False, "dead": False}]}
         with tempfile.TemporaryDirectory() as tmp:
             json_path = Path(tmp, "P.json")
             json_path.write_text(json.dumps(slal))
             project_path = Path(tmp, "out", "P.slsb.json")
             project_path.parent.mkdir()
-            project_path.write_text(json.dumps({"pack_name": "P", "anim_dir_name": "P", "scenes": {"sc000001": scene}}))
+            project_path.write_text(json.dumps({"pack_name": "P", "anim_dir_name": "P", "hkx_dirs": {"s_a1_s1": "sub"},
+                                                "scenes": {"sc000001": scene}}))
             convert._as_scene_builder_2(project_path.parent, {"p": json_path})
             project = json.loads(project_path.read_text())
         self.assertNotIn("anim_dir_name", project)
+        self.assertNotIn("hkx_dirs", project)
         out = project["scenes"]["sc000001"]
         positions = out["stages"][0]["positions"]
         self.assertEqual([p["event"] for p in positions], [["P_S_A1_S1"], ["P_S_A2_S1"]])
         self.assertEqual(positions[0], {"event": ["P_S_A1_S1"], "anim_obj": "", "tags": [],
-                                        "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0}})
+                                        "offset": {"x": 0.0, "y": 0.0, "z": 0.0, "r": 0.0},
+                                        "slal_opts": {"event_name": "P_S_A1_S1"}})
         self.assertEqual(out["stages"][0]["tags"], ["billyy", "rough", "leg up"])
         self.assertEqual(out["stages"][0]["extra"], {"fixed_len": 0.0, "nav_text": ""})
         self.assertEqual((out["tags"], out["private"]), ([], False))

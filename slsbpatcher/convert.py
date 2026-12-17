@@ -5,8 +5,9 @@ unchanged). This module replaces its plumbing (`ConvertMain.do_convert_single`):
 
 * a pack is copied into a staging folder first, so the converter's in-place json fixes
   never touch the installed pack;
-* Scene Builder 3's CLI does convert / build, and its own behavior generator replaces
-  FNIS for Modders, hkxconv and the base game replica;
+* Scene Builder's CLI (3.1.2 or later) reads the SLAL json and builds the edited project,
+  both through its `convert`, and its behavior generator replaces FNIS for Modders,
+  hkxconv and the base game replica;
 * what Scene Builder 3's `convert` does beyond reading the SLAL json is undone before
   the script edits the project, so the script sees the input it was written for (see
   `_as_scene_builder_2`);
@@ -135,6 +136,7 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
     for path in temp_dir.glob("*.slsb.json"):
         project = json.loads(path.read_text(encoding="utf-8"))
         project.pop("anim_dir_name", None)  # pack_name already holds the folder the script chose
+        project.pop("hkx_dirs", None)
         stem = path.name[:-len(".slsb.json")]
         if stem.lower() not in slal_jsons:
             raise ValueError(f"{path.name}: no SLAL json was converted to it")
@@ -146,10 +148,12 @@ def _as_scene_builder_2(temp_dir: Path, slal_jsons: dict[str, Path]) -> None:
                 extra["fixed_len"] = 0.0
                 extra.pop("sound", None)
                 for position in stage.get("positions", []):
-                    event = position.pop("event_name", "")
+                    options = position.setdefault("slal_opts", {})
+                    event = options.get("event_name", "")
                     if event:
                         position["event"] = [event]
-                    position.pop("foot_ik_disable", None)
+                    options.pop("foot_ik_disable", None)
+                    options.pop("fnis_opts", None)
                     position["anim_obj"] = ""
                     position["tags"] = []
                     position["offset"] = _zero()
@@ -303,6 +307,7 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
         author: str | None = None, stricter_futa: bool = False) -> Result:
     result = Result()
     temp_dir = work / "tmp_slsb_dir"
+    scratch = work / "scene_builder"
     _configure_converter(exe, temp_dir, author, stricter_futa, previous, entries)
     for index, job in enumerate(jobs):
         module = work / "stage" / f"{index:03d}"
@@ -323,7 +328,7 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
                                          f"write it over {slal_jsons[key].name}")
                     continue
                 slal_jsons[key] = path
-                scenebuilder.run(exe, "convert", "--in", path, "--out", temp_dir)
+                scenebuilder.import_slal(exe, path, temp_dir / f"{_scene_builder_stem(path)}.slsb.json", scratch)
             _as_scene_builder_2(temp_dir, slal_jsons)
             sc.PackageProcessor.edit_slsb_json()
             kept = _keep_stage_ids(temp_dir / "edited", previous)
@@ -338,7 +343,7 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
             module_out.mkdir(parents=True, exist_ok=True)
             for path in sorted((temp_dir / "edited").glob("*.slsb.json")):
                 project = json.loads(path.read_text(encoding="utf-8"))
-                scenebuilder.run(exe, "build", "--in", path, "--out", module_out)
+                scenebuilder.build(exe, path, module_out, scratch)
                 json_stem = path.name[:-len(".slsb.json")]
                 if json_stem.lower() in slal_jsons:  # the SLAL json's own name, dots and all
                     json_stem = slal_jsons[json_stem.lower()].stem
@@ -362,7 +367,7 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
             if actors.is_dir():
                 _drop_md(module_out)
                 sc.ConvertUtils.iter_fnis_lists(actors, None, sc.Editors.edit_output_fnis)
-                scenebuilder.run(exe, "generate-behaviors", "--in", module_out)
+                scenebuilder.behaviors(exe, module_out)
 
             taken = {rel.lower() for rel in result.files}
             for path in sorted(p for p in module_out.rglob("*") if p.is_file()):
@@ -377,4 +382,5 @@ def run(jobs: list[Job], data: GameData, work: Path, exe: Path, previous: dict[s
         finally:
             sc.StoredData.reset_stored_data()
     shutil.rmtree(temp_dir, ignore_errors=True)
+    shutil.rmtree(scratch, ignore_errors=True)
     return result

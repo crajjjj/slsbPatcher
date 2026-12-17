@@ -12,13 +12,12 @@ from __future__ import annotations
 import collections
 import json
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from slsbpatcher import convert  # noqa: E402
+from slsbpatcher import convert, scenebuilder  # noqa: E402
 from slsbpatcher.vendor import slsb_convert as sc  # noqa: E402
 
 
@@ -94,8 +93,8 @@ def main() -> int:
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
             for path in jsons:
-                subprocess.run([str(cli), "convert", "--in", str(path), "--out", str(out)], check=True,
-                               capture_output=True)
+                target = out / f"{convert._scene_builder_stem(path)}.slsb.json"
+                scenebuilder.import_slal(cli, path, target, work / "scene_builder")
             convert._as_scene_builder_2(out, by_stem)
             results[side] = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*.slsb.json")}
         for name in sorted(set(results["old"]) | set(results["new"])):

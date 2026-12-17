@@ -1026,7 +1026,7 @@ class OptionsDialog(tk.Toplevel):
             found = f"the bundled one: {scenebuilder.find()}"
         except scenebuilder.SceneBuilderError:
             found = "none found; converting needs it"
-        ttk.Label(frame, style="Muted.TLabel", text=f"Leave empty for {found}").grid(
+        ttk.Label(frame, style="Muted.TLabel", text=f"Leave empty for {found}. Another one must be Scene Builder 3.1.2 or later.").grid(
             row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         frame = ttk.LabelFrame(body, text="Output", padding=8)

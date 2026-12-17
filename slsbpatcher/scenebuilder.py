@@ -45,6 +45,46 @@ def find(explicit: str | None = None) -> Path:
         f"{EXE} not found. Put it in {base / 'bin'}, pass --scene-builder, or set SLSB_CLI.")
 
 
+SHARED = "SLSB Conversions"  # the folder `convert --unified` writes every pack into
+SOURCE = Path("SKSE", "SexLab", "Registry", "Source")
+
+
+def _convert(exe: Path, source: Path, scratch: Path, *options: str) -> Path:
+    """Run `convert` into an empty `scratch` folder and return the pack folder it wrote."""
+    shutil.rmtree(scratch, ignore_errors=True)
+    run(exe, "convert", source, "--out", scratch, "--unified", *options)
+    return scratch / SHARED
+
+
+def import_slal(exe: Path, slal_json: Path, target: Path, scratch: Path) -> None:
+    """Scene Builder's project for one SLAL json, written to `target`.
+
+    `convert` writes a whole pack and names the project after the pack's animation folder,
+    which several jsons of one pack share, so it goes through `scratch` one json at a time.
+    Its tag passes stay off: slsb-convert.py makes those decisions.
+    """
+    root = _convert(exe, slal_json, scratch, "--project-json",
+                    "--no-enforce-official-tags", "--no-improve-action-tags")
+    projects = list((root / SOURCE).glob("*.slsb.json"))
+    if len(projects) != 1:
+        raise SceneBuilderError(f"scene_builder_cli convert wrote {len(projects)} projects for {slal_json.name}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(projects[0], target)
+    shutil.rmtree(scratch, ignore_errors=True)
+
+
+def build(exe: Path, project: Path, out: Path, scratch: Path) -> None:
+    """Build an .slsb.json project into `out`: its .slr, FNIS lists and behaviors."""
+    root = _convert(exe, project, scratch)
+    shutil.copytree(root, out, dirs_exist_ok=True)
+    shutil.rmtree(scratch, ignore_errors=True)
+
+
+def behaviors(exe: Path, folder: Path) -> None:
+    """Generate the FNIS behavior files for every FNIS list under `folder`."""
+    run(exe, "behaviors", folder)
+
+
 def run(exe: Path, *args: str | Path) -> str:
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0  # no console flashing up over the window
     # Logged before and after, so a log that stops mid-conversion shows which call never returned.

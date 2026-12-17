@@ -277,7 +277,7 @@ one) stay in the FNIS list, but Scene Builder 3's behavior generator does not ac
 | `--zip` | also pack the output into a zip beside it |
 | `-n`, `--dry-run` | report only |
 | `-s`, `--summary` | print only the summary of the report |
-| `--scene-builder EXE` | a different `scene_builder_cli.exe` |
+| `--scene-builder EXE` | a different `scene_builder_cli.exe` (Scene Builder 3.1.2 or later) |
 
 ## Building from source
 
