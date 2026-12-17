@@ -428,9 +428,10 @@ class App:
         menu = self._menu()
         if row.json_index is not None:
             item = self.scanned.slal[row.json_index]
-            var = tk.BooleanVar(value=item.winner.path.name.lower() in self.reconvert)
+            forced = item.covered and self._left_out(item) > 0  # left-out animations re-convert it anyway
+            var = tk.BooleanVar(value=forced or item.winner.path.name.lower() in self.reconvert)
             menu.add_checkbutton(label="Re-convert (build its registry again, replacing the old one)", variable=var,
-                                 state="normal" if item.covered else "disabled",
+                                 state="normal" if item.covered and not forced else "disabled",
                                  command=lambda: self._set_reconvert(item.winner.path.name.lower(), var.get()))
             menu.add_command(label="Choose animations...", command=lambda: self._choose_animations(item))
             path = item.winner.path
@@ -579,13 +580,22 @@ class App:
         produced = next((p for p in o.produced if p.json_name.lower() == name), None) if o else None
         left = self._left_out(item)
         left_text = f", {_count(left, 'animation')} left out" if left else ""
-        converting = self.convert and (not item.covered or name in self.reconvert)
-        if converting and item.animations and left == len(item.animations):
+        reconverting = self.convert and item.covered and (name in self.reconvert or left > 0)
+        if self.convert and item.animations and left == len(item.animations):
+            if item.covered:
+                return "every animation left out: its registry stays as it is", "warn"
             return "every animation left out: not converted", "off"
-        if item.covered and name in self.reconvert and self.convert:
+        if reconverting:
+            drops = next((d for j, _, d in o.reconvert_drops if j.lower() == name), []) if o else []
+            if drops:
+                # Scenes the old registry has and the installed SLAL json does not: the user should know.
+                left_text += f"; drops {_count(len(drops), 'scene')} not in the SLAL json"
+                tag = "warn"
+            else:
+                tag = "reconvert"
             if produced:
-                return f"re-converted: {_count(len(produced.scenes), 'scene')}{left_text}, replaces its registry", "reconvert"
-            return f"re-convert: replaces its registry{left_text}", "reconvert"
+                return f"re-converted: {_count(len(produced.scenes), 'scene')}{left_text}, replaces its registry", tag
+            return f"re-convert: replaces its registry{left_text}", tag
         if not item.covered:
             if not item.animations:
                 return "no animations", "off"
@@ -1218,8 +1228,8 @@ class AnimationsDialog(tk.Toplevel):
         top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         note = "Untick an animation to leave it out of the conversion: it gets no scene, no FNIS entry and no behavior."
         if item.covered and item.winner.path.name.lower() not in app.reconvert:
-            note += ("\nThis pack already has a registry, which is patched as it is. The choice applies when the pack "
-                     "is converted (Re-convert in its menu).")
+            note += ("\nThis pack already has a registry. Leaving any animation out re-converts it: a new registry "
+                     "replaces that one, keeping its pack hash and scene ids when its project is installed with it.")
         ttk.Label(top, text=note, style="Muted.TLabel", justify="left", wraplength=600).pack(anchor="w")
         search = ttk.Frame(top)
         search.pack(anchor="w", pady=(8, 0))

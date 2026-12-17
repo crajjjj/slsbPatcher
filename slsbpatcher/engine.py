@@ -141,6 +141,9 @@ class Outcome:
     partial: list[Partial] = field(default_factory=list)
     left_alone_packs: list[str] = field(default_factory=list)       # unticked SLAL jsons
     left_alone_registries: list[str] = field(default_factory=list)  # unticked registries (rel paths)
+    # (json, registry rel path, scenes): a re-conversion drops these scenes of the registry it replaces,
+    # since the installed SLAL json does not have them (an older pack winning, or scenes made by hand)
+    reconvert_drops: list[tuple[str, str, list[str]]] = field(default_factory=list)
     unmatched: list[str] = field(default_factory=list)
     skipped_official: int = 0
     problems: list[str] = field(default_factory=list)
@@ -391,7 +394,9 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         if pack_skipped(item):
             outcome.left_alone_packs.append(item.winner.path.name)
             continue
-        reconvert = item.matches(options.reconvert)
+        # Leaving out an animation of a pack that has a registry builds that registry again without it.
+        left_out = item.covered and any(convert.left_out(name, options.skip_animations) for name, _ in item.animations)
+        reconvert = item.matches(options.reconvert) or (options.convert and left_out)
         if item.covered and not reconvert:
             missing = [name for name, events in item.animations
                        if not events & all_events and not convert.left_out(name, options.skip_animations)]
@@ -416,6 +421,11 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
                 project = registries[index].project
                 job.replace[item.winner.path.stem.lower()] = (registries[index].winner.rel, project.rel if project else "")
                 replaced[index] = item.winner.path.name
+                in_json = {convert.animation_key(name) for name, _ in item.animations}
+                dropped = sorted(scene.name for scene in registries[index].parsed.scenes
+                                 if convert.animation_key(scene.name) not in in_json)
+                if dropped:
+                    outcome.reconvert_drops.append((item.winner.path.name, registries[index].winner.rel, dropped))
 
     ops = logs.ops_by_scene()
     out_files: dict[str, bytes] = {}
@@ -606,6 +616,9 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
     elif not o.partial:
         lines.append("  Every SLAL pack already has a conversion.")
 
+    for json_name, rel, dropped in o.reconvert_drops:
+        lines.append(f"  Re-converting {json_name} drops {_plural(len(dropped), 'scene')} {rel.rsplit('/', 1)[-1]} has "
+                     f"that the installed SLAL json does not (an older pack winning?); listed in the details.")
     if o.partial:
         missing = sum(len(p.missing) for p in o.partial)
         names = ", ".join(f"{p.json_name} ({len(p.missing)})" for p in o.partial)
@@ -665,6 +678,8 @@ def _details(o: Outcome, data: gamedata.GameData, replaced: dict[int, str]) -> l
     lines += ["", "SLAL animation jsons:"]
     for name in o.left_alone_packs:
         lines.append(f"  {name}: left alone (unticked)")
+    for json_name, rel, dropped in o.reconvert_drops:
+        lines.append(f"  re-converting {json_name} drops these scenes of {rel}, not in the SLAL json: {', '.join(dropped)}")
     for p in o.produced:
         lines.append(f"  converted {p.json_name} ({p.module}) -> {p.slr_rel}, {len(p.scenes)} scenes")
         if p.left_out:

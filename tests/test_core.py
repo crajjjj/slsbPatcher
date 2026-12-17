@@ -425,9 +425,15 @@ class SkipTests(unittest.TestCase):
             base = dict(inputs=[data], out=Path(tmp, "out"), dry_run=True)
             plain = engine.execute(engine.Options(**base), found)
             self.assertEqual(([p.missing for p in plain.partial], plain.would_convert), ([["Billyy New"]], [("Other.json", "Data")]))
-            # a left-out animation is not missing, and a json with every animation left out is not converted
+            # leaving out an animation of a pack with a registry re-converts it; a json with every animation
+            # left out is not converted
             left = engine.execute(engine.Options(**base, skip_animations=["billyy new", "Other*"]), found)
-            self.assertEqual((left.partial, left.would_convert, left.left_alone_packs), ([], [], ["Other.json"]))
+            self.assertEqual((left.partial, left.would_convert, left.left_alone_packs),
+                             ([], [("Pack.json", "Data")], ["Other.json"]))
+            # the registry's scene "Other" is not in Pack.json: the re-conversion says it drops it
+            self.assertEqual(left.reconvert_drops, [("Pack.json", "SKSE/SexLab/Registry/Pack.slr", ["Other"])])
+            off = engine.execute(engine.Options(**base, convert=False, skip_animations=["billyy new"]), found)
+            self.assertEqual((off.would_convert, [p.json_name for p in off.partial]), ([], []))  # converting off: patched
 
 
 class Mo2Tests(unittest.TestCase):

@@ -282,10 +282,15 @@ line, `--skip-anim NAME` takes an animation's name as its SLAL json has it, or a
 `*` matches any text (`--skip-anim "Anubs*Bear*"`); repeatable. Case and extra spaces do not
 matter.
 
-It applies when a pack is converted or re-converted. A pack that already has a registry is
-patched as it is; to leave animations out of it, re-convert it. A pack with every animation left
-out is not converted at all. P+ can also switch scenes off in game, which keeps them in the
-registry.
+A pack that already has a registry is **re-converted** as soon as one of its animations is left
+out: the new registry takes the old one's place (same file, same pack hash, and the scene and
+stage ids of every scene it still has, when the old conversion's project is installed with it),
+and its FNIS lists and behaviors take the place of the old conversion's. A re-conversion is
+built from the installed SLAL json, so scenes the old registry has and that json does not are
+dropped; the report names them. That happens when an older copy of the pack wins in the load
+order, or when the conversion's author added scenes by hand. A pack with every animation left
+out is not converted, and a registry it already has stays as it is. P+ can also switch scenes
+off in game, which keeps them in the registry.
 
 ## Options
 
