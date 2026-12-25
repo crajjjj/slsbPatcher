@@ -21,9 +21,9 @@ from __future__ import annotations
 import configparser
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import unquote
 
 OUTPUT_MARKER = ("slsbPatcher", "manifest.json")  # inside our own output; that layer is skipped
 
@@ -151,23 +151,59 @@ def looks_like_data(folder: Path) -> bool:
 
 # ---------------------------------------------------------------------------------- MO2
 
-def under_mo2_vfs() -> bool:
-    """True when MO2 started this program, so its file access goes through MO2's VFS."""
+def _vfs_library() -> Path | None:
+    """MO2's virtual file system library, which MO2 loads into every program it starts."""
     if os.name != "nt":
-        return False
+        return None
     try:
         import ctypes
-        return any(ctypes.windll.kernel32.GetModuleHandleW(name) for name in ("usvfs_x64.dll", "usvfs_x86.dll"))
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetModuleHandleW.restype = ctypes.c_void_p
+        for name in ("usvfs_x64.dll", "usvfs_x86.dll"):
+            handle = kernel.GetModuleHandleW(name)
+            if handle:
+                buffer = ctypes.create_unicode_buffer(32768)
+                kernel.GetModuleFileNameW(ctypes.c_void_p(handle), buffer, len(buffer))
+                return Path(buffer.value or name)
     except (AttributeError, OSError):
-        return False
+        pass
+    return None
+
+
+def under_mo2_vfs() -> bool:
+    """True when MO2 started this program, so its file access goes through MO2's VFS."""
+    return _vfs_library() is not None
+
+
+# MO2's ini files are Qt's: what is not plain ASCII is escaped, in values and in keys.
+_VALUE_ESCAPE = re.compile(r"""\\(?:x([0-9a-fA-F]+)|([0-7]{1,3})|(.))|\"""")
+_KEY_ESCAPE = re.compile(r"%(?:U([0-9a-fA-F]{4})|([0-9a-fA-F]{2}))")
+_CONTROL = {"a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
+
+
+def _joined(text: str) -> str:
+    """Escapes stand for UTF-16 units: join the pairs that make one character."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
 def _ini_value(raw: str) -> str:
-    raw = raw.strip()
-    match = re.fullmatch(r"@ByteArray\((.*)\)", raw)
-    if match:
-        raw = match.group(1)
-    return raw.replace("\\\\", "\\").strip('"')
+    def character(match: re.Match) -> str:
+        code, octal, letter = match.groups()
+        if code or octal:
+            return chr((int(code, 16) if code else int(octal, 8)) & 0xFFFF)
+        return _CONTROL.get(letter, letter) if letter else ""  # a bare quote only marks a string
+    value = _joined(_VALUE_ESCAPE.sub(character, raw.strip()))
+    if value.startswith("@ByteArray(") and value.endswith(")"):  # UTF-8, one character per byte
+        value = value[len("@ByteArray("):-1]
+        try:
+            value = value.encode("latin-1").decode("utf-8")
+        except UnicodeError:
+            pass
+    return value
+
+
+def _ini_key(raw: str) -> str:
+    return _joined(_KEY_ESCAPE.sub(lambda match: chr(int(match[1] or match[2], 16)), raw))
 
 
 def _read_mo2_ini(instance: Path) -> dict[str, dict[str, str]]:
@@ -220,14 +256,20 @@ class Mo2Instance:
         return fresh.get("General", {}).get("selected_profile", "Default")
 
 
+def _mo2_folders(near: list[Path]) -> list[Path]:
+    """Where a ModOrganizer.ini may be: `near`, the MO2 that started this program (a portable
+    instance keeps it beside ModOrganizer.exe, as its VFS library), and the global instances."""
+    library, local = _vfs_library(), os.environ.get("LOCALAPPDATA")
+    folders = near + (list(library.parents)[:2] if library else [])
+    if local and Path(local, "ModOrganizer").is_dir():
+        folders += sorted(p for p in Path(local, "ModOrganizer").iterdir() if p.is_dir())
+    return list(dict.fromkeys(folders))
+
+
 def mo2_instance_of(path: Path) -> Mo2Instance | None:
     """The MO2 instance whose mods folder holds `path`, when slsbPatcher is installed as a mod."""
     path = path.resolve()
-    candidates = list(path.parents)[:6]
-    local = os.environ.get("LOCALAPPDATA")
-    if local and Path(local, "ModOrganizer").is_dir():  # global instances
-        candidates += sorted(p for p in Path(local, "ModOrganizer").iterdir() if p.is_dir())
-    for folder in candidates:
+    for folder in _mo2_folders(list(path.parents)[:6]):
         instance = Mo2Instance.read(folder)
         if instance is None:
             continue
@@ -267,7 +309,7 @@ def mo2_output_folder(instance: Mo2Instance, exe: Path) -> Path:
         parser.optionxform = str
         try:
             parser.read(settings, encoding="utf-8-sig")
-            overwrites = {unquote(k): _ini_value(v) for k, v in parser.items("custom_overwrites")}
+            overwrites = {_ini_key(k): _ini_value(v) for k, v in parser.items("custom_overwrites")}
         except (configparser.Error, UnicodeDecodeError):
             overwrites = {}
         mod = next((overwrites[t] for t in titles if overwrites.get(t)), "")
@@ -276,43 +318,43 @@ def mo2_output_folder(instance: Mo2Instance, exe: Path) -> Path:
     return instance.overwrite
 
 
-def instance_of_data(path: Path, cwd: Path | None = None) -> tuple[Mo2Instance, Path] | None:
-    """The MO2 instance whose game Data folder holds `path`, and `path` relative to that folder.
+def instances_of_data(path: Path, cwd: Path | None = None) -> Iterator[tuple[Mo2Instance, Path]]:
+    """The MO2 instances whose game Data folder holds `path`, and `path` relative to that folder.
 
-    Looks above `path`, above and at the working folder, and among the global instances.
+    Looks above `path`, above and at the working folder, and wherever MO2 may keep an instance.
     """
     path = path.resolve()
-    candidates = ([cwd.resolve()] + list(cwd.resolve().parents)[:6] if cwd else []) + list(path.parents)[:6]
-    local = os.environ.get("LOCALAPPDATA")
-    if local and Path(local, "ModOrganizer").is_dir():  # global instances
-        candidates += sorted(p for p in Path(local, "ModOrganizer").iterdir() if p.is_dir())
-    seen = set()
-    for folder in candidates:
-        if folder in seen:
-            continue
-        seen.add(folder)
+    near = ([cwd.resolve()] + list(cwd.resolve().parents)[:6] if cwd else []) + list(path.parents)[:6]
+    for folder in _mo2_folders(near):
         instance = Mo2Instance.read(folder)
         data = _child(instance.game, "Data") if instance and instance.game else None
         if data is None:
             continue
         try:
-            return instance, path.relative_to(data.resolve())
+            yield instance, path.relative_to(data.resolve())
         except ValueError:
             continue
-    return None
 
 
 def real_path(virtual: Path, cwd: Path | None = None) -> Path | None:
     """The real file behind a path in an MO2 instance's virtual game Data folder: the copy in
-    the highest priority enabled mod (or overwrite) that has it, or None."""
-    found = instance_of_data(virtual, cwd)
-    if not found:
-        return None
-    instance, rel = found
-    for layer in reversed(mo2_layers(instance.folder) or []):  # highest priority first
-        if not layer.game and (path := _child(layer.root, *rel.parts)):
-            return path
-    return None
+    the highest priority enabled mod (or overwrite) that has it, or None.
+
+    Several instances may share one game folder: the one whose copy is the file seen there wins.
+    """
+    first = None
+    for instance, rel in instances_of_data(virtual, cwd):
+        for layer in reversed(mo2_layers(instance.folder) or []):  # highest priority first
+            path = None if layer.game else _child(layer.root, *rel.parts)
+            if path:
+                try:
+                    if os.path.samefile(virtual, path):
+                        return path
+                except OSError:
+                    pass
+                first = first or path
+                break
+    return first
 
 
 def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:

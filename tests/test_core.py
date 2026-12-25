@@ -515,6 +515,91 @@ class Mo2Tests(unittest.TestCase):
             self.assertEqual(gamedata.mo2_output_folder(instance, exe), mo2 / "mods" / "Out")
             self.assertEqual(gamedata.mo2_output_folder(instance, exe.with_name("slsbPatcher-cli.exe")), mo2 / "overwrite")
 
+    def test_overwrite_away_from_modorganizer_ini(self):
+        """MO2's settings can move overwrite and mods: a non-empty overwrite is still written into."""
+        from unittest import mock
+        from slsbpatcher import engine, install
+        setups = {"base folder elsewhere": ("base_directory=ROOT/base", "base/overwrite", "base/mods"),
+                  "overwrite elsewhere": ("overwrite_directory=ROOT/other/overwrite", "other/overwrite", "MO2/mods"),
+                  "another name": ("overwrite_directory=%BASE_DIR%/my files", "MO2/my files", "MO2/mods")}
+        for name, (setting, overwrite, mods) in setups.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                (root / "MO2").mkdir()
+                (root / "MO2" / "ModOrganizer.ini").write_text(
+                    "[General]\nselected_profile=@ByteArray(Main)\n[Settings]\n"
+                    + setting.replace("ROOT", root.as_posix()) + "\n", encoding="utf-8")
+                instance = gamedata.Mo2Instance.read(root / "MO2")
+                out, mod = gamedata.mo2_output_folder(instance, root / "slsbPatcher.exe"), root / mods / "Bodies"
+                self.assertEqual(out, root / overwrite)
+                for folder in (out, mod):
+                    folder.mkdir(parents=True)
+                    (folder / "Other.esp").write_bytes(b"other")
+                with mock.patch.object(install, "mo2", return_value=instance):
+                    self.assertIsNone(engine.out_refusal(out))
+                    options = engine.Options(inputs=[], out=out)
+                    outcome = engine.Outcome(options)
+                    engine._write_output(options, outcome, {"SKSE/SexLab/Registry/A.slr": b"a"})
+                    self.assertIn("That is MO2's overwrite", "\n".join(engine.summarize(outcome, 1, False, 0.0)))
+                    engine._write_output(options, engine.Outcome(options), {"SKSE/SexLab/Registry/B.slr": b"b"})
+                    self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()),
+                                     ["Other.esp", "SKSE/SexLab/Registry/B.slr", "slsbPatcher/manifest.json"])
+                    self.assertIn("an empty mod in MO2", engine.out_refusal(mod))  # someone's mod stays refused
+                with mock.patch.object(install, "mo2", return_value=None):
+                    self.assertIsNotNone(engine.out_refusal(root))
+
+    def test_portable_mo2_with_the_game_elsewhere(self):
+        """The game in Steam's folder: MO2 is found by its library in this program; instances may share the game."""
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            mo2, other, local, game = root / "MO2", root / "Local" / "ModOrganizer" / "Skyrim", root / "Local", root / "Steam"
+            for folder, content in ((other, b"other"), (mo2, b"mine")):
+                (folder / "mods" / "slsbPatcher").mkdir(parents=True)
+                (folder / "mods" / "slsbPatcher" / "slsbPatcher.exe").write_bytes(content)
+                (folder / "profiles" / "Main").mkdir(parents=True)
+                (folder / "profiles" / "Main" / "modlist.txt").write_text("+slsbPatcher\n", encoding="utf-8")
+                (folder / "ModOrganizer.ini").write_text(
+                    "[General]\ngamePath=@ByteArray(" + str(game).replace("\\", "\\\\") + ")\n"
+                    "selected_profile=@ByteArray(Main)\n", encoding="utf-8")
+            virtual = game / "Data" / "slsbPatcher.exe"
+            virtual.parent.mkdir(parents=True)
+            with mock.patch.dict("os.environ", LOCALAPPDATA=str(local)), \
+                    mock.patch.object(gamedata, "_vfs_library", return_value=mo2 / "usvfs_x64.dll") as library:
+                self.assertEqual(gamedata.real_mod_folder(virtual, virtual.parent), mo2 / "mods" / "slsbPatcher")
+                self.assertEqual(gamedata.mo2_instance_of(mo2 / "mods" / "slsbPatcher").folder, mo2)
+                # MO2 runs the global instance: the exe seen in Data is that instance's copy
+                virtual.hardlink_to(other / "mods" / "slsbPatcher" / "slsbPatcher.exe")
+                self.assertEqual(gamedata.real_mod_folder(virtual, virtual.parent), other / "mods" / "slsbPatcher")
+                virtual.unlink()
+                library.return_value = None
+                self.assertEqual(gamedata.real_mod_folder(virtual, virtual.parent), other / "mods" / "slsbPatcher")
+                (other / "ModOrganizer.ini").unlink()
+                self.assertIsNone(gamedata.real_mod_folder(virtual, virtual.parent))
+
+    def test_names_that_are_not_english(self):
+        """As Qt 5.15 (MO2 2.4) and Qt 6 (MO2 2.5) write them."""
+        name = 'Vidéo Патч 日本, a=b; "q" 1é2'
+        for raw in (r'"Vidéo Патч 日本, a=b; \"q\" 1é2"',
+                    r'"Vid\xe9o \x41f\x430\x442\x447 \x65e5\x672c, a=b; \"q\" 1\xe9\x32"'):
+            self.assertEqual(gamedata._ini_value(raw), name)
+        self.assertEqual(gamedata._ini_key(
+            "Vid%E9o%20%U041F%U0430%U0442%U0447%20%U65E5%U672C%2C%20a%3Db%3B%20%22q%22%201%E92"), name)
+        self.assertEqual(gamedata._ini_key("a%5Cb%2B%2520"), "a\\b+%20")
+        self.assertEqual(gamedata._ini_value(r"back\\slash \\x41"), r"back\slash \x41")
+        self.assertEqual(gamedata._ini_value(r"@ByteArray(D:\\\xd0\x98\xd0\xb3\xd1\x80\xd1\x8b\\xfer\\0a \xc3\xa9\x31)"),
+                         r"D:\Игры\xfer\0a é1")
+        with tempfile.TemporaryDirectory() as tmp:
+            mo2 = Path(tmp).resolve()
+            exe = mo2 / "mods" / "slsbPatcher" / "slsbPatcher.exe"
+            (mo2 / "ModOrganizer.ini").write_text(
+                "[General]\nselected_profile=@ByteArray(D\\xc3\\xa9\\x66\\x61ut)\n[customExecutables]\nsize=1\n"
+                "1\\binary=" + exe.as_posix() + "\n1\\title=Патч\n", encoding="utf-8")
+            (mo2 / "profiles" / "Défaut").mkdir(parents=True)
+            (mo2 / "profiles" / "Défaut" / "settings.ini").write_text(
+                "[custom_overwrites]\n%U041F%U0430%U0442%U0447=Sortie é\n", encoding="utf-8")
+            self.assertEqual(gamedata.mo2_output_folder(gamedata.Mo2Instance.read(mo2), exe), mo2 / "mods" / "Sortie é")
+
     def test_never_writes_through_data_under_mo2(self):
         """A file written through MO2's Data folder that a mod already has changes that mod's copy."""
         from unittest import mock

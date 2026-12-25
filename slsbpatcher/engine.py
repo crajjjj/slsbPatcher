@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, actionlog, convert, gamedata, patcher, placement, scenebuilder, slr
+from . import __version__, actionlog, convert, gamedata, install, patcher, placement, scenebuilder, slr
 
 log = logging.getLogger("slsbpatcher")
 MAX_NAMES = 40
@@ -327,6 +327,23 @@ def _in_game_data(out: Path) -> bool:
     return any(gamedata.is_game_data(folder) for folder in (out, *out.parents))
 
 
+def mo2_place(out: Path) -> str:
+    """"overwrite" for MO2's overwrite folder, "mod" for the folder of an MO2 mod, else "".
+
+    MO2's settings can put both anywhere, away from ModOrganizer.ini and under another name, so
+    the instance slsbPatcher is installed in says where they are. Any other instance is known
+    only by its ModOrganizer.ini beside them.
+    """
+    out, instance = out.resolve(), install.mo2()
+    if instance and out == instance.overwrite.resolve():
+        return "overwrite"
+    if instance and out.parent == instance.mods.resolve():
+        return "mod"
+    if out.name.lower() == "overwrite" and gamedata.is_mo2_instance(out.parent):
+        return "overwrite"
+    return "mod" if gamedata.is_mo2_instance(out.parent.parent) else ""
+
+
 def out_is_usable(out: Path) -> bool:
     """Whether slsbPatcher may write its output into this folder.
 
@@ -341,7 +358,7 @@ def out_is_usable(out: Path) -> bool:
         return True
     if all(entry.name.lower() == "meta.ini" for entry in out.iterdir()):
         return True
-    return gamedata.is_game_data(out) or (out.name.lower() == "overwrite" and gamedata.is_mo2_instance(out.parent))
+    return gamedata.is_game_data(out) or mo2_place(out) == "overwrite"
 
 
 def out_refusal(out: Path) -> str | None:
@@ -351,7 +368,11 @@ def out_refusal(out: Path) -> str | None:
     if gamedata.under_mo2_vfs() and _in_game_data(out):
         return (f"{out} is in the game's Data folder: under MO2, writing there changes other mods' files. "
                 "Pick a mod folder, or leave the output folder unset so it follows MO2")
-    return f"{out} is not empty and is not an slsbPatcher output; pick another output folder"
+    refusal = f"{out} is not empty and is not an slsbPatcher output; pick another output folder"
+    if mo2_place(out) == "mod":
+        refusal += (", or an empty mod in MO2 (Executables, slsbPatcher, "
+                    "\"Create files in mod instead of overwrite\")")
+    return refusal
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:
@@ -709,10 +730,10 @@ def summarize(o: Outcome, layers: int, reconverted: bool, seconds: float) -> lis
         lines.append(f"  Wrote {_plural(o.written, 'file')} to {o.out}")
         if gamedata.is_game_data(o.out):
             lines.append("  That is the game's Data folder: the files went in beside everything else there.")
-        elif o.out.name.lower() == "overwrite" and gamedata.is_mo2_instance(o.out.parent):
+        elif mo2_place(o.out) == "overwrite":
             lines.append("  That is MO2's overwrite. To keep it apart, set this executable's \"Create files in mod instead "
                          "of overwrite\" to an empty mod at the highest priority.")
-        elif gamedata.is_mo2_instance(o.out.parent.parent):
+        elif mo2_place(o.out) == "mod":
             lines.append("  That is the MO2 mod this executable creates files in: keep it enabled at the highest priority.")
         else:
             lines.append("  Install that folder as a mod with the highest priority (MO2: bottom of the left pane).")
