@@ -1,0 +1,864 @@
+"""Offline tests of the armor page, on a made-up load order: plugins, a KID file, an archive and
+meshes, all built here. Run: py -m unittest discover tests"""
+import json
+import os
+import struct
+import tempfile
+import time
+import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+from slsbpatcher import armor, bsa, coverage, engine, install, kid, nif, plugins, preview
+
+BODY_TEXTURE = r"textures\actors\character\female\femalebody_1.dds"
+
+
+# ------------------------------------------------------------------------------ building files
+
+def torso():
+    """A plain figure with a chest, standing where Skyrim's female body stands: positions, triangles, normals."""
+    around, up = 90, 110
+    angle, z = np.meshgrid(np.linspace(0, 2 * np.pi, around, endpoint=False), np.linspace(40, 106, up))
+    x, y, z = 10 * np.cos(angle).ravel(), 7 * np.sin(angle).ravel(), z.ravel()
+    for side in (-5, 5):
+        y = y + np.where(y > 0, 4 * np.exp(-((x - side) ** 2 + (z - 97) ** 2) / 8), 0)
+    a = np.arange(around * (up - 1)).reshape(up - 1, around)
+    b = np.roll(a, -1, axis=1)
+    triangles = np.concatenate([np.stack((a, b, b + around), -1).reshape(-1, 3),
+                                np.stack((a, b + around, a + around), -1).reshape(-1, 3)])
+    positions = np.stack((x, y, z), -1).astype(np.float32)
+    return positions, triangles, coverage._normals(positions, triangles)
+
+
+POSITIONS, TRIANGLES, NORMALS = torso()
+
+
+def cloth(where):
+    """The part of the figure's surface where `where(x, y, z)`, a little outside the skin."""
+    keep = where(*POSITIONS.T)[TRIANGLES].all(axis=1)
+    return POSITIONS + 0.5 * NORMALS, TRIANGLES[keep]
+
+
+CHEST = cloth(lambda x, y, z: (y > 0) & (z > 89) & (z < 104))
+FRONT = cloth(lambda x, y, z: (y > 0) & (z > 50) & (z < 66))
+EVERYTHING = cloth(lambda x, y, z: z > 0)
+STRAP = cloth(lambda x, y, z: (z > 82) & (z < 84))
+
+
+def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
+    """A Special Edition mesh. shapes: [(name, positions, triangles, shader type, texture, alpha)]
+    heel: how far shoes lift the wearer; a number or, as text, the JSON some mods write."""
+    strings, blocks = [bone], []
+
+    def add(kind, data):
+        blocks.append((kind, data))
+        return len(blocks) - 1
+
+    node = add("NiNode", struct.pack("<i", 0))
+    if isinstance(heel, str):
+        strings += ["SDTA", heel]
+        add("NiStringExtraData", struct.pack("<2i", 1, 2))
+    elif heel is not None:
+        strings.append("HH_OFFSET")
+        add("NiFloatExtraData", struct.pack("<if", 1, heel))
+    for name, positions, triangles, kind, texture, alpha in shapes:
+        strings.append(name)
+        used = np.unique(triangles)  # as an outfit tool would save it: no vertex without a face
+        place = np.zeros(len(positions), int)
+        place[used] = np.arange(len(used))
+        positions, triangles = positions[used], place[triangles]
+        vertex = np.zeros(len(positions), np.dtype([("at", "<f4", 4), ("weight", "<f2", 4), ("bone", "u1", 4)]))
+        vertex["at"][:, :3], vertex["weight"][:, 0] = positions, 1
+        bind = struct.pack("<13f", *np.eye(3).ravel(), 0, 0, 0, 1)
+        skin_data = add("NiSkinData", bind + struct.pack("<IB", 1, 0) + bind + bytes(16) + struct.pack("<H", 0))
+        layout = nif.HAS_SKIN << 44 | 4 << 28
+        partition = add("NiSkinPartition", struct.pack("<3IQ", 1, vertex.nbytes, vertex.itemsize, layout)
+                        + vertex.tobytes() + struct.pack("<5HH4B", len(positions), len(triangles), 1, 0, 4, 0, 0, 0, 0, 0)
+                        + bytes(10) + triangles.astype("<u2").tobytes())
+        skin = add("NiSkinInstance", struct.pack("<3iIi", skin_data, partition, node, 1, node))
+        path = texture.encode()
+        textures = add("BSShaderTextureSet", struct.pack("<iI", 1, len(path)) + path)
+        shader = add("BSLightingShaderProperty", struct.pack("<IiIi", kind, -1, 0, -1) + bytes(24)
+                     + struct.pack("<i", textures) + bytes(20) + struct.pack("<f", alpha))
+        blend = add("NiAlphaProperty", struct.pack("<iIiHB", -1, 0, -1, 1, 0)) if alpha < 1 else -1
+        add("BSTriShape", struct.pack("<iIiI", len(strings) - 1, 0, -1, 0) + bytes(56 + 16)
+            + struct.pack("<3i", skin, shader, blend))
+    types = sorted({kind for kind, _ in blocks})
+    out = b"Gamebryo File Format, Version 20.2.0.7\n" + bytes(9) + struct.pack("<II", len(blocks), 100) + bytes(3)
+    out += struct.pack("<H", len(types)) + b"".join(struct.pack("<I", len(t)) + t.encode() for t in types)
+    out += b"".join(struct.pack("<H", types.index(kind)) for kind, _ in blocks)
+    out += b"".join(struct.pack("<I", len(data)) for _, data in blocks)
+    out += struct.pack("<II", len(strings), 64) + b"".join(struct.pack("<I", len(s)) + s.encode() for s in strings)
+    return out + bytes(4) + b"".join(data for _, data in blocks)
+
+
+SKIN = ("Body", POSITIONS, TRIANGLES, nif.SKIN_TINT, BODY_TEXTURE, 1.0)
+
+
+def outfit(*parts, texture=r"textures\clothes\x\x.dds", alpha=1.0) -> bytes:
+    return make_nif([SKIN] + [(f"Cloth{i}", *part, 0, texture, alpha) for i, part in enumerate(parts)])
+
+
+def sub(kind: str, data: bytes) -> bytes:
+    return kind.encode() + struct.pack("<H", len(data)) + data
+
+
+def text(value: str) -> bytes:
+    return value.encode("utf-8") + b"\0"
+
+
+def make_plugin(masters, records, light=False) -> bytes:
+    """records: [(type, form id, subrecord bytes[, compressed])], the form id with its master index."""
+    def record(kind, form_id, data, flags=0):
+        return kind.encode() + struct.pack("<IIIII", len(data), flags, form_id, 0, 0) + data
+
+    out = record("TES4", 0, sub("HEDR", bytes(12)) + b"".join(sub("MAST", text(m)) + sub("DATA", bytes(8)) for m in masters),
+                 plugins.LIGHT if light else 0)
+    for kind in dict.fromkeys(r[0] for r in records):
+        body = b""
+        for _, form_id, data, *packed in (r for r in records if r[0] == kind):
+            body += record(kind, form_id, struct.pack("<I", len(data)) + zlib.compress(data), plugins.COMPRESSED) \
+                if packed and packed[0] else record(kind, form_id, data)
+        out += b"GRUP" + struct.pack("<I", 24 + len(body)) + kind.encode() + bytes(12) + body
+    return out
+
+
+def armo(form_id, name, addon, keywords=(), slots=(32,), editor_id="", packed=False):
+    data = sub("EDID", text(editor_id or name.replace(" ", ""))) + sub("FULL", text(name))
+    data += sub("BOD2", struct.pack("<II", sum(1 << s - 30 for s in slots), 2))
+    if keywords:
+        data += sub("KSIZ", struct.pack("<I", len(keywords))) + sub("KWDA", struct.pack(f"<{len(keywords)}I", *keywords))
+    return "ARMO", form_id, data + sub("MODL", struct.pack("<I", addon)), packed
+
+
+def arma(form_id, mesh, race=0x19, man="m.nif"):
+    return "ARMA", form_id, sub("BOD2", struct.pack("<II", 4, 2)) + sub("RNAM", struct.pack("<I", race)) \
+        + sub("MOD2", text(man)) + sub("MOD3", text(mesh))
+
+
+def kywd(first, names):
+    return [("KYWD", first + i, sub("EDID", text(name))) for i, name in enumerate(names)]
+
+
+def put(data: Path, rel: str, content) -> None:
+    path = data / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+
+def make_bsa(files: dict[str, bytes], version=104, compressed=True) -> bytes:
+    """One folder of files. Version 104 packs with zlib."""
+    folder = next(iter(files)).rsplit("/", 1)[0]
+    names = [path.rsplit("/", 1)[1] for path in files]
+    entry = 16 if version == 104 else 24
+    block = b"\0".join(n.encode() for n in names) + b"\0"
+    name = folder.replace("/", "\\").encode() + b"\0"
+    at = 36 + entry + 1 + len(name) + 16 * len(files) + len(block)
+    table, data = b"", b""
+    for content in files.values():
+        raw = struct.pack("<I", len(content)) + zlib.compress(content) if compressed else content
+        table += struct.pack("<QII", 0, len(raw), at + len(data))
+        data += raw
+    head = b"BSA\0" + struct.pack("<8I", version, 36, 3 | (bsa.COMPRESSED if compressed else 0), 1, len(files),
+                                  len(name), len(block), 0)
+    return head + struct.pack("<QII", 0, len(files), 0) + bytes(entry - 16) + bytes([len(name)]) + name \
+        + table + block + data
+
+
+AND_KEYWORDS = ["AND_ArmorTop", "AND_ArmorBottom", "AND_Bra", "AND_Thong", "AND_Underwear", "AND_EffectivelyNaked",
+                "AND_ArmorTop_NoCover", "AND_ArmorBottom_NoCover", "AND_Bra_NoCover", "AND_AssCurtain"]
+SLA_KEYWORDS = ["EroticArmor", "SLA_ArmorHalfNaked", "SLA_ArmorHalfNakedBikini"]
+
+
+def make_load_order(data: Path) -> None:
+    def put(rel, content):
+        globals()["put"](data, rel, content)
+
+    put(armor.KID_DLL, b"")
+    put(armor.BODY, make_nif([SKIN]))
+    put("Skyrim.esm", make_plugin([], []))
+    put("AND.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, AND_KEYWORDS), light=True))
+    put("SLA.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, SLA_KEYWORDS)))
+    meshes = {"robe": outfit(EVERYTHING), "bikini": outfit(CHEST, FRONT), "strap": outfit(STRAP), "loin": outfit(FRONT),
+              "glass": outfit(EVERYTHING, alpha=0.2),
+              "apron": outfit(EVERYTHING, texture=r"textures\clothes\blacksmith\f\BlacksmithFemaleBody.dds")}
+    for name, content in meshes.items():
+        put(f"meshes/x/{name}_1.nif", content)
+    put("Outfits.bsa", make_bsa({"meshes/packed/strap_0.nif": meshes["strap"], "meshes/packed/bra_1.nif": outfit(CHEST)}))
+    # Masters: Skyrim.esm 00, AND.esp 01, its own records 02.
+    addons = {name: 0x02000800 + i for i, name in enumerate([*meshes, "packed", "bra", "gone"])}
+    records = [arma(form_id, {"packed": r"packed\strap_1.nif", "bra": r"packed\bra_1.nif"}.get(name, rf"x\{name}_1.nif"))
+               for name, form_id in addons.items()]
+    records += [
+        armo(0x02000900, "Robe", addons["robe"]),
+        armo(0x02000901, "Bikini", addons["bikini"], packed=True),
+        armo(0x02000902, "Strap", addons["strap"]),
+        armo(0x02000903, "Glass Dress", addons["glass"]),
+        armo(0x02000904, "Apron", addons["apron"]),
+        armo(0x02000905, "Tagged Bikini", addons["bikini"], keywords=[0x01000800]),
+        armo(0x02000906, "Tagged Strap", addons["strap"]),  # by the KID file below
+        armo(0x02000907, "Teenager Strap", addons["strap"]),
+        armo(0x02000908, "Kidnapper Strap", addons["packed"]),
+        armo(0x02000909, "Loincloth", addons["loin"]),
+        armo(0x0200090A, "Loincloth Bra", addons["bra"], slots=(56,)),
+        armo(0x0200090B, "Loincloth Hood", addons["bra"], slots=(31,)),
+        armo(0x0200090C, "Lost Dress", addons["gone"]),
+        armo(0x0200090D, "Beast Strap", addons["strap"]),
+    ]
+    records.append(arma(0x02000850, r"x\strap_1.nif", race=0x13740))
+    records[-2] = armo(0x0200090D, "Beast Strap", 0x02000850)
+    put("Outfits.esp", make_plugin(["Skyrim.esm", "AND.esp"], records))
+    put("Unticked.esp", make_plugin(["Outfits.esp"], [armo(0x00000901, "Bikini, unticked", addons["robe"] & 0xFFFFFF)]))
+    put("Other_KID.ini", "Keyword = SLA_ArmorHalfNaked|Armor|*Tagged Strap ; by name\n"
+                         "Keyword = AND_ArmorTop|Weapon|NONE\nKeyword = AND_ArmorTop|Armor|Tagged Strap,-Outfits.esp\n")
+
+
+CLOTHING = ["SLA_KillerHeels", "SLA_BootsHeels", "SLA_ThongT", "SLA_Brabikini"]
+SOS_ESM = "Schlongs of Skyrim - Core.esm"
+SDTA = '[{"name":"NPC","pos":[0,0,%s]},{"name":"L Toe","pos":[0,9,9]}]'
+
+
+def make_full_order(data: Path) -> None:
+    """A load order with all four mods, and an armor mod with copies of two of their keywords."""
+    put(data, armor.KID_DLL, b"")
+    put(data, armor.BODY, make_nif([SKIN]))
+    put(data, "Skyrim.esm", make_plugin([], []))
+    put(data, SOS_ESM, make_plugin(["Skyrim.esm"], kywd(0x010012DB, ["SOS_Revealing", "SOS_Concealing"])))
+    put(data, "AND.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, AND_KEYWORDS)))
+    put(data, "SLA.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, SLA_KEYWORDS + CLOTHING + ["SLA_Collar", "Elegant"])))
+    put(data, "TheNewGentleman.esp", make_plugin(["Skyrim.esm"], kywd(0x01000FFE, [
+        "TNG_Covering", "TNG_Revealing", "TNG_RevealingOnlyWomen", "TNG_RevealingOnlyMen", "TNG_ProcessedNPC"])))
+    put(data, "Copies.esp", make_plugin(["Skyrim.esm"], kywd(0x01000900, ["TNG_Revealing", "SOS_Revealing"])))
+
+    man = {"bare": outfit(), "trousers": outfit(EVERYTHING)}
+    meshes = {"robe": outfit(EVERYTHING), "top": outfit(CHEST), "bra": outfit(CHEST), "thong": outfit(FRONT),
+              "heels": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=5.5),
+              "sdta": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=SDTA % 4.25),
+              "flats": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=1.0)}
+    for name, content in {**meshes, "man_bare": man["bare"], "man_trousers": man["trousers"]}.items():
+        put(data, f"meshes/y/{name}_1.nif", content)
+    # Masters: Skyrim.esm 00, TheNewGentleman.esp 01, Copies.esp 02, its own records 03.
+    looks = {"robe": ("robe", "trousers"), "top": ("top", "bare"), "topman": ("top", "trousers"), "bra": ("bra", "bare"),
+             "thong": ("thong", "bare"), "heels": ("heels", "bare"), "sdta": ("sdta", "bare"), "flats": ("flats", "bare")}
+    addons = {name: 0x03000800 + i for i, name in enumerate(looks)}
+    items = [("Robe", "robe", {}), ("Open Dress", "top", {}), ("Open Suit", "topman", {}),
+             ("Copied Dress", "top", {"keywords": [0x02000900]}), ("Told Dress", "top", {"keywords": [0x01000FFE]}),
+             ("Ini Dress", "top", {}), ("Chosen Dress", "top", {}), ("Own Dress", "top", {"slots": (32, 52)}),
+             ("Teen Dress", "top", {}), ("Small Bra", "bra", {"slots": (56,)}), ("Small Thong", "thong", {"slots": (49,)}),
+             ("Chastity Belt", "thong", {"slots": (49,)}), ("Pumps", "heels", {"slots": (37,)}),
+             ("Pumps too", "sdta", {"slots": (37,)}), ("Flats", "flats", {"slots": (37,)})]
+    records = [arma(addons[name], rf"y\{mesh}_1.nif", man=rf"y\man_{his}_1.nif") for name, (mesh, his) in looks.items()]
+    records += [armo(0x03000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
+    put(data, "Wardrobe.esp", make_plugin(["Skyrim.esm", "TheNewGentleman.esp", "Copies.esp"], records))
+    put(data, "SKSE/Plugins/TNG/Wardrobe_TNG.ini", "[Armor]\nFemaleRevealingRecord = 0x905~Wardrobe.esp\n")
+    put(data, "SKSE/Plugins/TheNewGentleman.ini", "[ArmorStatus]\n0x901~Wardrobe.esp = 0\n")
+    put(data, "SKSE/Plugins/TheNewGentleman2.ini", "[ArmorStatus]\n0x906~Wardrobe.esp = 0\n[RevealingMod]\nOther.esp = true\n")
+
+
+# ------------------------------------------------------------------------------ tests
+
+class ReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def write(self, name: str, content: bytes) -> Path:
+        (self.root / name).write_bytes(content)
+        return self.root / name
+
+    def test_plugins_light_ids_and_the_last_one_wins(self):
+        paths = [self.write("Skyrim.esm", make_plugin([], [])),
+                 self.write("L.esp", make_plugin(["Skyrim.esm"], [("KYWD", 0x01000801, sub("EDID", text("AND_Bra")))], light=True)),
+                 self.write("A.esp", make_plugin(["Skyrim.esm", "L.esp"], [
+                     armo(0x02000800, "Dress", 0x02000801, [0x01000801], (32, 38)), arma(0x02000801, "x.nif")])),
+                 self.write("Patch.esp", make_plugin(["A.esp"], [armo(0x00000800, "Dress, new", 0x00000801, packed=True)])),
+                 self.write("Broken.esp", b"nothing")]
+        records = plugins.load(paths[:3])
+        dress = records.armors[(0x800, "a.esp")]
+        self.assertEqual((dress.name, dress.form_id, sorted(dress.slots)), ("Dress", "0x800~A.esp", [32, 38]))
+        self.assertEqual(dress.keywords, [(0x801, "l.esp")])
+        self.assertEqual(records.keywords[(0x801, "l.esp")], "AND_Bra")
+        self.assertEqual(records.addons[dress.addons[0]].female, "x.nif")
+        self.assertEqual(records.addons[dress.addons[0]].races, [plugins.DEFAULT_RACE])
+        records = plugins.load(paths)
+        dress = records.armors[(0x800, "a.esp")]
+        self.assertEqual((dress.name, dress.winner, dress.keywords), ("Dress, new", "Patch.esp", []))
+        self.assertEqual(len(records.problems), 1)
+        self.assertIn("Broken.esp", records.problems[0])
+
+    def test_archives(self):
+        files = {"meshes/a/one.nif": b"first" * 50, "meshes/a/two.nif": b"second"}
+        for version, compressed in ((104, True), (104, False), (105, False)):
+            archive = bsa.Archive(self.write("a.bsa", make_bsa(files, version, compressed)), "meshes/")
+            self.assertEqual({name: archive.read(name) for name in archive.files}, files)
+        self.assertEqual(bsa.Archive(self.root / "a.bsa", "textures/").files, {})
+
+    def test_archives_of_special_edition_are_packed_with_lz4(self):
+        import lz4.frame
+        with mock.patch.object(zlib, "compress", lz4.frame.compress):
+            content = make_bsa({"meshes/a/one.nif": b"first" * 50}, 105)
+        self.assertEqual(bsa.Archive(self.write("a.bsa", content)).read("meshes/a/one.nif"), b"first" * 50)
+
+    def test_mesh_skin_cloth_and_see_through(self):
+        def look(kind, texture, alpha=1.0):
+            [shape] = nif.Nif(make_nif([("S", *STRAP, kind, texture, alpha)])).shapes({})
+            return shape.skin, shape.see_through
+        self.assertEqual(look(nif.SKIN_TINT, "x.dds"), (True, False))
+        self.assertEqual(look(0, BODY_TEXTURE), (True, False))
+        self.assertEqual(look(0, r"textures\clothes\blacksmith\f\BlacksmithFemaleBody.dds"), (False, False))
+        self.assertEqual(look(0, r"textures\x\tattoo_1.dds"), (False, True))
+        self.assertEqual(look(0, "x.dds", 0.2), (False, True))
+        self.assertEqual(look(0, "x.dds", 0.9), (False, False))
+        with self.assertRaises(nif.NifError):
+            nif.Nif(b"not a mesh")
+
+    def test_mesh_is_moved_into_the_bodys_pose(self):
+        data = make_nif([("S", *STRAP, 0, "x.dds", 1.0)])
+        rest = {"NPC Spine": (np.eye(3), np.array([0, 0, 5.0]))}
+        [here], [there] = nif.Nif(data).shapes({}), nif.Nif(data).shapes(rest)
+        np.testing.assert_allclose(there.positions - here.positions, np.tile([0, 0, 5.0], (len(here.positions), 1)), atol=1e-3)
+
+
+class MeasureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.body = coverage.Body(make_nif([SKIN]))
+
+    def covered(self, *meshes):
+        return coverage.measure(self.body, list(meshes)).covered
+
+    def test_coverage(self):
+        self.assertGreater(min(self.covered(outfit(EVERYTHING)).values()), 0.95)
+        self.assertLess(max(self.covered(outfit(alpha=1.0)).values()), 0.05)
+        bikini = self.covered(outfit(CHEST, FRONT))
+        self.assertGreater(min(bikini["chest"], bikini["groin"]), 0.9)
+        self.assertLess(max(bikini["butt"], bikini["belly"], bikini["back"]), 0.2)
+        self.assertLess(self.covered(outfit(EVERYTHING, alpha=0.2))["chest"], 0.05)
+
+    def test_an_outfit_without_skin_shows_none(self):
+        measured = coverage.measure(self.body, [make_nif([("S", *STRAP, 0, "x.dds", 1.0)])])
+        self.assertFalse(measured.skin)
+        self.assertEqual(set(measured.covered.values()), {1.0})
+        self.assertLess(measured.cloth["chest"], 0.05)
+
+    def test_a_mesh_that_is_no_body(self):
+        with self.assertRaises(nif.NifError):
+            coverage.Body(make_nif([("S", *STRAP, 0, "x.dds", 1.0)]))
+
+
+class PreviewTests(unittest.TestCase):
+    BACK, SKIN = (1, 2, 3), (100, 100, 100)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.body = coverage.Body(make_nif([SKIN]))
+
+    def draw(self, picture, turn=0):
+        """Where the picture shows cloth, skin, green and red dots."""
+        pixels = preview.draw(picture, turn, 200, 300, self.BACK, self.SKIN).astype(int)
+        self.assertEqual(pixels.shape, (300, 200, 3))
+
+        def like(color):
+            return (pixels == color).all(axis=-1)
+        green, red, skin = like(preview.COVERED), like(preview.BARE), like(self.SKIN)
+        return ~(green | red | skin | like(self.BACK)), skin, green, red
+
+    def test_the_dots_are_the_measurement(self):
+        picture = preview.make(self.body, [outfit(CHEST, FRONT)], False)
+        self.assertEqual(picture.look.measured, coverage.measure(self.body, [outfit(CHEST, FRONT)]))
+        shares = {name: covered.mean() for name, (_, _, covered) in picture.dots.items()}
+        for name, share in picture.look.measured.covered.items():
+            self.assertAlmostEqual(shares[name], share, delta=0.2, msg=name)
+
+    def test_front_and_back(self):
+        picture = preview.make(self.body, [outfit(CHEST, FRONT)], False)
+        cloth, skin, green, red = self.draw(picture)
+        self.assertTrue(min(cloth.sum(), skin.sum(), green.sum(), red.sum()) > 20)
+        behind, _, green, red = self.draw(picture, 180)
+        self.assertLess(behind.sum(), cloth.sum() / 5)
+        self.assertGreater(red.sum(), 20)
+
+    def test_her_left_is_on_the_right(self):
+        left = cloth(lambda x, y, z: x < -2)  # the skeleton's left hand is at negative x
+        shown = self.draw(preview.make(self.body, [outfit(left)], False))[0]
+        self.assertLess(shown[:, :95].sum(), shown[:, 105:].sum() / 10)
+
+    def test_what_the_figure_is_made_of(self):
+        extra = ("3BA_Vagina", *STRAP, nif.SKIN_TINT, "x.dds", 1.0)
+        plain = preview.make(self.body, [make_nif([SKIN])], False)
+        self.assertEqual(len(preview.make(self.body, [make_nif([SKIN, extra])], False).corners), len(plain.corners))
+        self.assertLess(plain.corners[..., 1].max(), POSITIONS[:, 1].max() - 0.5)  # rounded off
+        # An outfit that draws no skin has none in the picture; a separate piece is shown on the body.
+        alone = make_nif([("S", *STRAP, 0, "x.dds", 1.0)])
+        self.assertTrue((preview.make(self.body, [alone], False).colors > 0).all())
+        self.assertFalse((preview.make(self.body, [alone], True).colors > 0).all())
+
+    def test_nothing_to_draw(self):
+        glass = make_nif([("S", *STRAP, 0, "x.dds", 0.2)])
+        picture = preview.make(self.body, [glass], False)
+        self.assertEqual((len(picture.corners), picture.look.see_through), (0, 1))
+        self.assertEqual(self.draw(picture)[0].sum(), 0)
+
+    def test_ppm(self):
+        self.assertEqual(preview.ppm(np.zeros((2, 3, 3), np.uint8)), b"P6 3 2 255\n" + bytes(18))
+
+
+class RuleTests(unittest.TestCase):
+    def keywords(self, piece=False, **covered):
+        shares = dict.fromkeys(coverage.REGIONS, 1.0) | covered
+        slots = frozenset({49 if piece else armor.BODY_SLOT})
+        item = armor.Outfit(plugins.Armor((0x800, "a.esp"), "A.esp", "A.esp", slots=slots), "", [], piece=piece,
+                            measured=coverage.Measured(shares, shares, True))
+        return armor.and_keywords(item), armor.sla_keywords(item)
+
+    def test_outfits(self):
+        self.assertEqual(self.keywords(), ([], []))
+        self.assertEqual(self.keywords(thighs=0, belly=0, back=0), ([], []))
+        self.assertEqual(self.keywords(chest=0, groin=0, butt=0), (["AND_EffectivelyNaked"], ["EroticArmor"]))
+        self.assertEqual(self.keywords(butt=0), (["AND_ArmorTop", "AND_Thong"], ["SLA_ArmorHalfNaked"]))
+        self.assertEqual(self.keywords(butt=0, belly=0, back=0, thighs=0),
+                         (["AND_Bra", "AND_Thong"], ["SLA_ArmorHalfNakedBikini"]))
+        self.assertEqual(self.keywords(chest=0), (["AND_ArmorTop_NoCover", "AND_ArmorBottom"], ["SLA_ArmorHalfNaked"]))
+        self.assertEqual(self.keywords(chest=0, belly=0, back=0, thighs=0),
+                         (["AND_Bra_NoCover", "AND_Underwear"], ["SLA_ArmorHalfNaked"]))
+        self.assertEqual(self.keywords(groin=0),
+                         (["AND_ArmorTop", "AND_ArmorBottom_NoCover", "AND_AssCurtain"], ["SLA_ArmorHalfNaked"]))
+        self.assertEqual(self.keywords(groin=0, butt=0), (["AND_ArmorTop", "AND_ArmorBottom_NoCover"], ["SLA_ArmorHalfNaked"]))
+        self.assertEqual(self.keywords(chest=0, groin=0),
+                         (["AND_ArmorTop_NoCover", "AND_ArmorBottom_NoCover", "AND_AssCurtain"], ["EroticArmor"]))
+
+    def test_every_partly_bare_outfit_names_both_halves(self):
+        """An AND keyword takes the item off "covers everything", so one half alone would bare the other."""
+        for bits in range(1, 2 ** len(coverage.REGIONS)):
+            shares = {name: float(not bits >> i & 1) for i, name in enumerate(coverage.REGIONS)}
+            found, _ = self.keywords(**shares)
+            if found and found != ["AND_EffectivelyNaked"]:
+                self.assertTrue({"AND_ArmorTop", "AND_ArmorTop_NoCover", "AND_Bra", "AND_Bra_NoCover"} & set(found), shares)
+                self.assertTrue({"AND_ArmorBottom", "AND_ArmorBottom_NoCover", "AND_Thong", "AND_Underwear"} & set(found), shares)
+
+    def test_separate_pieces_only_say_what_they_cover(self):
+        bare = dict.fromkeys(coverage.REGIONS, 0.0)
+        self.assertEqual(self.keywords(True, **bare | {"chest": 1.0}), (["AND_Bra"], []))
+        self.assertEqual(self.keywords(True, **bare | {"groin": 1.0}), (["AND_Thong"], []))
+        self.assertEqual(self.keywords(True, **bare | {"groin": 1.0, "butt": 1.0}), (["AND_Underwear"], []))
+
+    def test_names_of_children_and_teenagers(self):
+        for name in ("Teenager Slim Naked", "BodyRegularTeenager", "Children's Clothes", "ClothesChild01", "Kids Tunic", "Teen"):
+            self.assertTrue(armor.MINOR.search(name), name)
+        for name in ("Fourteenth Legion", "Canteen", "Kidnapper's Garb", "Thirteen", "Skid Plate"):
+            self.assertFalse(armor.MINOR.search(name), name)
+
+
+class LoadOrderTests(unittest.TestCase):
+    """Tests on a made-up load order, scanned once."""
+    PLUGINS = MAKE = None
+
+    @classmethod
+    def setUpClass(cls):
+        if not cls.PLUGINS:
+            raise unittest.SkipTest("the base of the classes below")
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        root = Path(cls.tmp.name).resolve()
+        cls.data = root / "Data"
+        # The game's own Data folder goes by the plugins.txt in the user's profile: here, one of the test's.
+        lists = root / "local" / "Skyrim Special Edition"
+        lists.mkdir(parents=True)
+        (lists / "plugins.txt").write_text("# made up\n" + cls.PLUGINS, encoding="utf-8")
+        home = mock.patch.dict(os.environ, {"SLSBPATCHER_HOME": str(root / "home"), "LOCALAPPDATA": str(root / "local")})
+        home.start()
+        cls.addClassCleanup(home.stop)
+        (root / "home").mkdir()
+        # The tool asks for its home once and remembers the answer, and other tests asked before:
+        # without this, the window test would write into the settings of whoever runs the tests.
+        for remembered in (install.tool_folder, install.mo2):
+            remembered.cache_clear()
+            cls.addClassCleanup(remembered.cache_clear)
+        assert install.settings_path().is_relative_to(root), install.settings_path()
+        cls.MAKE(cls.data)
+        cls.found = armor.scan([cls.data])
+
+    def options(self, out="out", **more):
+        return armor.Options([self.data], Path(self.tmp.name, out), **more)
+
+    def decided(self, **more):
+        outcome = armor.execute(self.options(dry_run=True, **more), self.found)
+        self.assertEqual(outcome.problems, [])
+        return {d.outfit.name: d.keywords for d in outcome.decisions}
+
+
+class ArmorRunTests(LoadOrderTests):
+    """The whole page: scan a load order, decide, write."""
+    PLUGINS, MAKE = "*AND.esp\n*SLA.esp\n*Outfits.esp\nUnticked.esp\n", staticmethod(make_load_order)
+
+    def test_what_gets_which_keywords(self):
+        naked = ["AND_EffectivelyNaked", "EroticArmor"]
+        self.assertEqual(self.decided(), {
+            "Bikini": ["AND_Bra", "AND_Thong", "SLA_ArmorHalfNakedBikini"],
+            "Glass Dress": naked,
+            "Kidnapper Strap": naked,
+            "Loincloth": ["AND_ArmorTop_NoCover", "AND_Thong", "SLA_ArmorHalfNaked"],
+            "Loincloth Bra": ["AND_Bra"],
+            "Strap": naked,
+            "Tagged Bikini": ["SLA_ArmorHalfNakedBikini"],  # had an AND keyword of its own
+            "Tagged Strap": ["AND_EffectivelyNaked"],       # had an SLA keyword from the KID file
+        })
+        self.assertEqual({note: [o.name for o in items] for note, items in armor.not_measured(self.found).items()},
+                         {"its mesh is not in the load order": ["Lost Dress"],
+                          "named for a child or teenager, never tagged": ["Teenager Strap"]})
+
+    def test_one_family_only(self):
+        no_and, no_sla = ([name for name, _ in armor.MEASURED[family]] for family in (armor.AND, armor.SLA))
+        self.assertEqual(self.decided(withheld=no_and)["Strap"], ["EroticArmor"])
+        self.assertEqual(self.decided(withheld=no_sla)["Strap"], ["AND_EffectivelyNaked"])
+        self.assertNotIn("Tagged Bikini", self.decided(withheld=no_sla))
+        report = armor.execute(self.options(dry_run=True, withheld=no_and + ["EroticArmor"]), self.found).summary
+        self.assertIn(f"  {armor.AND}: turned off in the options.", report)
+        self.assertIn("Not given out: EroticArmor.", "\n".join(report))
+
+    def test_single_keywords_turned_off(self):
+        got = self.decided(withheld=["and_thong", "EroticArmor"])
+        self.assertEqual((got["Bikini"], got["Strap"]), (["AND_Bra", "SLA_ArmorHalfNakedBikini"], ["AND_EffectivelyNaked"]))
+        # Picked for one item it is written all the same.
+        got = self.decided(withheld=["EroticArmor"], by_hand={"0x902~outfits.esp": {"EroticArmor": True}})
+        self.assertEqual((got["Strap"], got["Glass Dress"]), (["AND_EffectivelyNaked", "EroticArmor"], ["AND_EffectivelyNaked"]))
+
+    def test_left_alone(self):
+        options = self.options(dry_run=True, skip_outfits=["0x902~outfits.esp"])
+        outcome = armor.execute(options, self.found)
+        self.assertEqual([o.name for o in outcome.left_alone], ["Strap"])
+        self.assertNotIn("Strap", [d.outfit.name for d in outcome.decisions])
+        self.assertEqual(self.decided(skip_plugins=["outfits.esp"]), {})
+
+    def test_the_written_file_does_what_was_decided(self):
+        outcome = armor.execute(self.options("written", zip=True), self.found)
+        self.assertEqual((outcome.code, outcome.written), (0, 1))
+        path = outcome.out / armor.KID_FILE
+        records = plugins.load([self.data / name for name in ("Skyrim.esm", "AND.esp", "SLA.esp", "Outfits.esp")])
+        lines = kid.read_lines(path, records)
+        given = kid.Distribution(records, lines, lambda keyword: True)
+        got = {given.armors[i].name: {k for k in keywords} for i, keywords in given.added.items()}
+        self.assertEqual(got, {d.outfit.name: {k.lower() for k in d.keywords} for d in outcome.decisions})
+        self.assertTrue(engine.zip_path(outcome.out).is_file())
+
+        # The output, installed over the load order, must not count as tags the outfits had already.
+        again = armor.execute(armor.Options([self.data, outcome.out], self.options().out, dry_run=True))
+        self.assertEqual(again.problems, [])
+        self.assertEqual(len(again.decisions), len(outcome.decisions))
+
+    def test_the_pages_keep_their_hands_off_each_others_files(self):
+        options = self.options("shared")
+        scenes = {"SKSE/SexLab/Registry/A.slr": b"a"}
+        out = engine.write_files(options.out, options.inputs, scenes)
+        armor.execute(options, self.found)
+        self.assertTrue((out / "SKSE/SexLab/Registry/A.slr").is_file())
+        engine.write_files(options.out, options.inputs, {"SKSE/SexLab/Registry/B.slr": b"b"})
+        self.assertFalse((out / "SKSE/SexLab/Registry/A.slr").exists())
+        self.assertTrue((out / armor.KID_FILE).is_file())
+        manifest = json.loads((out / "slsbPatcher/manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual((manifest["files"], manifest["armor_files"]), (["SKSE/SexLab/Registry/B.slr"], [armor.KID_FILE]))
+        # Nothing left to tag: this page's file goes, the other page's stays.
+        outcome = armor.execute(self.options("shared", skip_plugins=["outfits.esp"]), self.found)
+        self.assertEqual((outcome.written, outcome.out), (0, out))
+        self.assertFalse((out / armor.KID_FILE).exists())
+        self.assertTrue((out / "SKSE/SexLab/Registry/B.slr").is_file())
+
+    def test_pictures(self):
+        by_name = {o.name: o for o in self.found.outfits + self.found.pieces}
+        for name in ("Bikini", "Robe", "Loincloth Bra", "Kidnapper Strap", "Tagged Bikini"):
+            picture = armor.picture(by_name[name], self.found)
+            self.assertIsInstance(picture, preview.Picture, name)
+            self.assertIn(by_name[name].measured, (None, picture.look.measured), name)
+        self.assertIn("never tagged", armor.picture(by_name["Teenager Strap"], self.found))
+        self.assertIn("not in the load order", armor.picture(by_name["Lost Dress"], self.found))
+
+    def test_nothing_to_write_makes_no_folder(self):
+        outcome = armor.execute(self.options("none", skip_plugins=["outfits.esp"]), self.found)
+        self.assertIsNone(outcome.out)
+        self.assertFalse(Path(self.tmp.name, "none").exists())
+
+    def test_measurements_are_kept(self):
+        with mock.patch.object(coverage, "measure", side_effect=AssertionError("measured again")):
+            again = armor.scan([self.data])
+        self.assertEqual([(o.name, o.measured, o.note) for o in again.outfits],
+                         [(o.name, o.measured, o.note) for o in self.found.outfits])
+
+    def test_a_load_order_without_either_mod(self):
+        data = Path(self.tmp.name, "bare")
+        for rel in ("Skyrim.esm", armor.BODY):
+            (data / rel).parent.mkdir(parents=True, exist_ok=True)
+            (data / rel).write_bytes((self.data / rel).read_bytes())
+        (data / "Outfits.esp").write_bytes(make_plugin(["Skyrim.esm"], [arma(0x01000801, r"x\y.nif"),
+                                                                        armo(0x01000800, "Dress", 0x01000801)]))
+        outcome = armor.execute(armor.Options([data], Path(self.tmp.name, "never")))
+        self.assertIn("none of Advanced Nudity Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim is in",
+                      " ".join(outcome.problems))
+        self.assertIsNone(outcome.out)
+
+    def test_command_line(self):
+        from slsbpatcher import cli
+        out = Path(self.tmp.name, "cli")
+        with mock.patch("builtins.print"), mock.patch("sys.stderr"), mock.patch.object(cli, "runlog"):
+            self.assertEqual(cli.main(["--armor", str(self.data), "-o", str(out), "--skip-armor", "0x902~Outfits.esp"]), 0)
+            written = (out / armor.KID_FILE).read_text(encoding="utf-8")
+            self.assertIn("0x901~Outfits.esp", written)
+            self.assertNotIn("0x902~Outfits.esp", written)
+            self.assertEqual(cli.main(["--armor", str(self.data), "-o", str(out), "--without", "and", "--without", "eroticarmor",
+                                       "--give", "0x00902~Outfits.esp=EroticArmor,AND_Bra",
+                                       "--withhold", "0x901~outfits.esp=SLA_ArmorHalfNakedBikini"]), 0)
+            written = [line for line in (out / armor.KID_FILE).read_text(encoding="utf-8").splitlines() if "Keyword =" in line]
+            self.assertEqual(sorted(written), [
+                "Keyword = AND_Bra|Armor|0x902~Outfits.esp", "Keyword = EroticArmor|Armor|0x902~Outfits.esp",
+                "Keyword = SLA_ArmorHalfNakedBikini|Armor|0x905~Outfits.esp", "Keyword = SLA_ArmorHalfNaked|Armor|0x909~Outfits.esp"])
+            for wrong in (["--armor", "--no-convert"], ["--without", "SLA"], ["--armor", "--without", "SLA_Nothing"],
+                          ["--armor", "--give", "EroticArmor"], ["--armor", "--give", "0x902~Outfits.esp="]):
+                with self.assertRaises(SystemExit):
+                    cli.main([str(self.data), *wrong])
+
+    def test_window(self):
+        try:
+            import tkinter
+            root = tkinter.Tk()
+        except (ImportError, RuntimeError) as error:
+            self.skipTest(f"no window here: {error}")
+        except Exception as error:  # TclError: no display
+            self.skipTest(f"no window here: {error}")
+        from slsbpatcher import gui
+        root.withdraw()
+        failed, saved = [], []
+        out = Path(self.tmp.name, "window")
+        with mock.patch.object(gui.messagebox, "showerror", lambda *a: failed.append(a)), \
+                mock.patch.object(gui, "_load_settings", lambda: {"out": str(out)}), \
+                mock.patch.object(gui, "_save_settings", saved.append):
+            app = gui.App(root, [self.data])
+            root.report_callback_exception = lambda *a: failed.append(a)
+
+            def wait(until):
+                end = time.time() + 30
+                while time.time() < end and not (until() and not app.busy and not app.pending and not app._preview_job):
+                    root.update()
+                    time.sleep(0.01)
+                self.assertTrue(until(), app.status_var.get())
+
+            try:
+                wait(lambda: app.scanned)
+                app.pages.select(1)
+                page = app.armor
+                wait(lambda: page.outcome)
+                self.assertEqual((app.page, len(page.rows), list(page.plugins)), ("armor", 8, ["outfits.esp"]))
+                self.assertEqual(len(page.outfits_tree.get_children()), 8)
+                self.assertIn("8 items to tag", app.status_var.get())
+
+                page.set_outfit("0x902~outfits.esp", False)
+                app._changed()
+                wait(lambda: len(page.outcome.left_alone) == 1)
+                page.set_plugin("outfits.esp", False)
+                self.assertFalse(any(map(page.outfit_on, page.rows)))
+                page.set_outfit("0x901~outfits.esp", True)  # one of an unticked plugin: only that one
+                self.assertEqual([key for key in page.rows if page.outfit_on(key)], ["0x901~outfits.esp"])
+                page.set_plugin("outfits.esp", True)
+                self.assertTrue(all(map(page.outfit_on, page.rows)))
+
+                tab, tree = page.preview, page.outfits_tree
+                self.assertEqual(tab.picture, tab.EMPTY)
+                tree.selection_set("0x901~outfits.esp")
+                wait(lambda: isinstance(tab.picture, preview.Picture) and not tab._load_job)
+                self.assertIn("AND_Bra", tab.detail.cget("text"))
+                self.assertEqual(tab.shares["groin"].cget("text"), "100%")
+                self.assertTrue(tab.ticked.get())
+                tab.ticked.set(False)
+                tab._tick()
+                self.assertFalse(page.outfit_on("0x901~outfits.esp"))
+                wait(lambda: len(page.outcome.left_alone) == 1)
+                self.assertEqual((tab.key, tab.ticked.get()), ("0x901~outfits.esp", False))
+                page.set_outfit("0x901~outfits.esp", True)
+                app._changed()
+                with mock.patch("os.startfile", side_effect=OSError, create=True), \
+                        mock.patch("slsbpatcher.armorgui.open_folder") as opened:
+                    page._open_mesh(self.data / "meshes/x/bikini_1.nif")
+                opened.assert_called_once()
+
+                app.search_var.set("teenager")
+                tree.selection_set("0x907~outfits.esp")
+                wait(lambda: tab.key == "0x907~outfits.esp" and not tab._load_job)
+                self.assertIn("never tagged", tab.picture)
+
+                app.search_var.set("robe")  # finds an outfit that gets nothing, and says why
+                [row] = page.outfits_tree.get_children()
+                self.assertIn("covering outfit needs none", page.outfits_tree.set(row, "status"))
+                app.search_var.set("")
+
+                app._start("run")
+                wait(lambda: page.outcome.written)
+                self.assertTrue((out / armor.KID_FILE).is_file())
+                self.assertIn("SUMMARY", page.report_text.get("1.0", "end"))
+                app.pages.select(0)
+                wait(lambda: app.page == "scenes")
+                self.assertNotEqual(app.run_button.cget("text"), "Done. Run again")
+            finally:
+                app._close()
+        self.assertEqual(failed, [])
+        self.assertEqual((saved[-1]["armor_keywords_off"], saved[-1]["armor_skip_outfits"], saved[-1]["page"]), ([], [], "scenes"))
+
+
+class FullOrderTests(LoadOrderTests):
+    """All four mods: heels, bras and thongs, what TNG and SOS go by, and keywords picked by hand."""
+    PLUGINS = f"*{SOS_ESM}\n*AND.esp\n*SLA.esp\n*TheNewGentleman.esp\n*Copies.esp\n*Wardrobe.esp\n"
+    MAKE = staticmethod(make_full_order)
+    TOP = ["AND_Bra", "AND_ArmorBottom_NoCover", "SLA_ArmorHalfNakedBikini"]
+
+    def test_what_gets_which_keywords(self):
+        self.assertEqual(self.decided(), {
+            "Open Dress": [*self.TOP, "TNG_Revealing", "SOS_Revealing"],
+            "Open Suit": [*self.TOP, "TNG_RevealingOnlyWomen", "SOS_Revealing"],  # a man wears trousers with it
+            "Copied Dress": [*self.TOP, "TNG_Revealing", "SOS_Revealing"],        # TNG does not know the copy it has
+            "Told Dress": self.TOP,                                               # has TNG's own TNG_Covering
+            "Ini Dress": [*self.TOP, "SOS_Revealing"],
+            "Chosen Dress": self.TOP,                                             # called covering in the game
+            "Own Dress": self.TOP,                                                # takes the slot of the genitals
+            "Small Bra": ["SLA_Brabikini"],
+            "Small Thong": ["AND_Thong", "SLA_ThongT", "TNG_Covering"],
+            "Chastity Belt": ["AND_Thong", "TNG_Covering"],
+            "Pumps": ["SLA_KillerHeels"],
+            "Pumps too": ["SLA_KillerHeels"],
+        })
+
+    def test_without_tng_keywords_a_man_keeps_his_trousers(self):
+        got = self.decided(withheld=["TNG_Revealing", "TNG_RevealingOnlyWomen", "TNG_Covering"])
+        self.assertEqual((got["Open Dress"][3:], got["Open Suit"][3:]), (["SOS_Revealing"], []))
+
+    def test_the_file_names_the_mods_own_keywords(self):
+        """KID takes the last keyword of a name, here the armor mod's copy."""
+        outcome = armor.execute(self.options("refs"), self.found)
+        written = (outcome.out / armor.KID_FILE).read_text(encoding="utf-8")
+        self.assertIn("Keyword = 0xFFF~TheNewGentleman.esp|Armor|", written)
+        self.assertIn(f"Keyword = 0x12DB~{SOS_ESM}|Armor|", written)
+        self.assertIn("Keyword = TNG_Covering|Armor|", written)
+        records = plugins.load([self.data / name for name in self.found.files.order])
+        given = kid.Distribution(records, kid.read_lines(outcome.out / armor.KID_FILE, records), lambda keyword: True)
+        got = {given.armors[i].name: set(keywords) for i, keywords in given.added.items()}
+        self.assertEqual({name: got[name] for name in got if name != "Copied Dress"},
+                         {d.outfit.name: {k.lower() for k in d.keywords} for d in outcome.decisions if d.outfit.name != "Copied Dress"})
+
+    def test_picked_by_hand(self):
+        outfit = {o.name: o for o in self.found.all()}
+        options = self.options(dry_run=True)
+
+        def pick(name, keyword, on):
+            armor.pick(outfit[name], self.found, options, keyword, on)
+            return armor.decide(outfit[name], self.found, options)
+        self.assertEqual(pick("Robe", "Elegant", True), ["Elegant"])  # any keyword, on an item that gets none
+        self.assertEqual(pick("Robe", "Elegant", False), [])
+        self.assertEqual(options.by_hand, {})  # back to the measurement: nothing to remember
+        self.assertEqual(pick("Open Dress", "EroticArmor", True),  # one of a kind, so it takes the other's place
+                         ["AND_Bra", "AND_ArmorBottom_NoCover", "TNG_Revealing", "SOS_Revealing", "EroticArmor"])
+        self.assertEqual(pick("Open Dress", "SLA_ArmorHalfNakedBikini", True), [*self.TOP, "TNG_Revealing", "SOS_Revealing"])
+        self.assertEqual(options.by_hand, {})
+        # TNG goes by the SOS keyword where it finds none of its own, so "not revealing" takes both.
+        self.assertEqual(pick("Open Suit", "TNG_RevealingOnlyWomen", False), self.TOP)
+        self.assertEqual(options.by_hand, {"0x902~wardrobe.esp": {"TNG_RevealingOnlyWomen": False}})
+        self.assertEqual(pick("Open Suit", "TNG_Covering", True), [*self.TOP, "TNG_Covering"])
+        self.assertEqual(pick("Pumps", "SLA_KillerHeels", False), [])
+        self.assertEqual(pick("Told Dress", "TNG_Covering", True), self.TOP)  # it has that one
+
+        options.by_hand |= {"0x1~gone.esp": {"Elegant": True}, "0x900~wardrobe.esp": {"No_Such": True}}
+        outcome = armor.execute(options, self.found)
+        self.assertEqual((outcome.not_there, outcome.problems), (["0x1~gone.esp", "No_Such"], []))
+        self.assertIn("Set by hand, but not in this load order: 0x1~gone.esp, No_Such", "\n".join(outcome.report))
+
+    def test_no_keywords_for_children_whoever_asks(self):
+        outcome = armor.execute(self.options(dry_run=True, by_hand={"0x908~wardrobe.esp": {"Elegant": True}}), self.found)
+        self.assertNotIn("Teen Dress", [d.outfit.name for d in outcome.decisions])
+        self.assertIn("never tagged", " ".join(outcome.problems))
+
+    def test_window(self):
+        try:
+            import tkinter
+            root = tkinter.Tk()
+        except Exception as error:  # no tkinter, or no display
+            self.skipTest(f"no window here: {error}")
+        from slsbpatcher import armorgui, gui
+        root.withdraw()
+        failed, saved = [], []
+        key = "0x901~wardrobe.esp"
+        # A dialog of a window that is not shown never shows either.
+        still = {name: lambda *a: None for name in ("wait_visibility", "wait_window", "grab_set")}
+        with mock.patch.object(gui, "_load_settings", lambda: {"armor_by_hand": {"0x90e~wardrobe.esp": {"Elegant": True}}}), \
+                mock.patch.object(gui, "_save_settings", saved.append), mock.patch.multiple(tkinter.Toplevel, **still):
+            app = gui.App(root, [self.data])
+            root.report_callback_exception = lambda *a: failed.append(a)
+            page = app.armor
+
+            def wait(until):
+                end = time.time() + 30
+                while time.time() < end and not (until() and not app.busy and not app.pending and not app._preview_job):
+                    root.update()
+                    time.sleep(0.01)
+                self.assertTrue(until(), app.status_var.get())
+
+            def labels(menu):
+                return {menu.entrycget(i, "label"): i for i in range(menu.index("end") + 1) if menu.type(i) != "separator"}
+
+            def submenu(name):
+                menu = page.keyword_menu(page.outfit(key))
+                return menu.nametowidget(menu.entrycget(labels(menu)[name], "menu"))
+            try:
+                app.pages.select(1)
+                wait(lambda: page.outcome)
+                self.assertEqual(page.outfits_tree.set("0x90e~wardrobe.esp", "status"), "Elegant  (set by hand)")
+                self.assertEqual(list(labels(page.keyword_menu(page.outfit(key)))),
+                                 [*armor.FAMILIES, "All keywords...", "Back to what was measured"])
+                clothes = submenu(armor.SLA)
+                clothes.invoke(labels(clothes)["SLA_ThongT"])
+                wait(lambda: page.by_hand.get(key) == {"SLA_ThongT": True})
+                self.assertIn("SLA_ThongT  (set by hand)", page.outfits_tree.set(key, "status"))
+                page.set_outfit(key, False)
+                clothes = submenu(armor.SLA)
+                clothes.invoke(labels(clothes)["SLA_Collar"])  # asking for a keyword ticks the item
+                self.assertTrue(page.outfit_on(key))
+                menu = page.keyword_menu(page.outfit(key))
+                menu.invoke(labels(menu)["Back to what was measured"])
+                self.assertNotIn(key, page.by_hand)
+                has = page.keyword_menu(page.outfit("0x904~wardrobe.esp"))
+                has = has.nametowidget(has.entrycget(labels(has)[armor.TNG], "menu"))
+                self.assertEqual(has.entrycget(labels(has)["TNG_Covering  (has it)"], "state"), "disabled")
+
+                dialog = armorgui.KeywordsDialog(page, page.outfit(key))
+                self.assertFalse(dialog.tree.exists("Elegant"))  # not one of the four mods': only a search finds it
+                dialog.search_var.set("elega")
+                self.assertEqual(dialog.tree.get_children(), ("Elegant",))
+                dialog.toggle("Elegant")
+                dialog.search_var.set("processed")
+                self.assertEqual(dialog.tree.get_children(), ())
+                self.assertNotIn(key, page.by_hand)
+                dialog.ok()
+                self.assertEqual(page.by_hand[key], {"Elegant": True})
+                wait(lambda: any("Elegant" in d.keywords for d in page.outcome.decisions if d.outfit.key == key))
+
+                options = gui.OptionsDialog(app)
+                self.assertEqual(options.keywords.tree.set("SLA_KillerHeels", "items"), "2 items")
+                self.assertEqual(options.keywords.tree.set("AND_Underwear", "items"), "0 items")
+                options.keywords.toggle(armor.TNG)
+                options.keywords.toggle("SLA_KillerHeels")
+                self.assertEqual(options.keywords.tree.set(armor.SLA, "when"), "5 of 6 keywords given out")
+                options.keywords.toggle(armor.SLA)  # some are on: all off, then all on
+                options.keywords.toggle(armor.SLA)
+                self.assertEqual(page.withheld, set())
+                options._ok()
+                self.assertEqual((options.result, page.withheld), ("preview", {name for name, _ in armor.MEASURED[armor.TNG]}))
+                app._changed()
+                wait(lambda: not any(k.startswith("TNG_") for d in page.outcome.decisions for k in d.keywords))
+            finally:
+                app._close()
+        self.assertEqual(failed, [])
+        self.assertEqual(saved[-1]["armor_keywords_off"], ["TNG_Covering", "TNG_Revealing", "TNG_RevealingOnlyWomen"])
+        self.assertEqual(saved[-1]["armor_by_hand"], {"0x90e~wardrobe.esp": {"Elegant": True}, key: {"Elegant": True}})
+
+
+if __name__ == "__main__":
+    unittest.main()

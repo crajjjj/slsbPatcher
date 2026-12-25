@@ -3,6 +3,9 @@ or converted, ticked or unticked; on the right the report; one big Run button at
 
 Opening the window reads the load order and previews at once; every tick refreshes the
 preview; Run writes the output. Settings live beside the exe (slsbPatcher.settings.json).
+
+Two pages share the window, the output folder and the Run button: the scenes (App) and the
+armor keywords (armorgui.ArmorPage). One works at a time; Run belongs to the page shown.
 """
 from __future__ import annotations
 
@@ -11,7 +14,6 @@ import logging
 import os
 import queue
 import re
-import subprocess
 import sys
 import threading
 import traceback
@@ -21,10 +23,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, actionlog, convert, engine, gamedata, install, runlog, scenebuilder
+from . import __version__, actionlog, armor, convert, engine, gamedata, install, runlog, scenebuilder
+from .armorgui import ArmorPage, KeywordList
+from .widgets import CHECKED, MIXED, UNCHECKED, count as _count, open_folder as _open_folder
 
-CHECKED, UNCHECKED, MIXED = "☑", "☐", "▣"
-REPO = "https://github.com/crajjjj/slsbPatcher"
+NEXUS = "https://www.nexusmods.com/skyrimspecialedition/mods/202287"
+ICON = Path(__file__).with_name("icon.ico")  # and icon.png beside it
 THEMES = {
     "dark": dict(bg="#1c1b24", panel="#262531", field="#2e2d3b", text="#ebe9f3", muted="#9d9aae", off="#66637a",
                  accent="#8b7cf6", accent_dark="#7566e0", accent_text="#ffffff", select="#3b3656", border="#3a384c",
@@ -37,6 +41,17 @@ UI = ("Segoe UI", 10)
 UI_BOLD = ("Segoe UI Semibold", 10)
 BIG = ("Segoe UI Semibold", 14)
 MONO = ("Consolas", 10)
+
+
+def _set_icon(root: tk.Tk) -> None:
+    """For the window, its dialogs and the taskbar."""
+    try:
+        if os.name == "nt":  # picks the drawing made for each size
+            root.iconbitmap(default=str(ICON))
+        else:
+            root.iconphoto(True, tk.PhotoImage(master=root, file=str(ICON.with_suffix(".png"))))
+    except tk.TclError:
+        pass  # Tk's own feather, then
 
 
 def _load_settings() -> dict:
@@ -55,10 +70,6 @@ def _save_settings(settings: dict) -> None:
         pass
 
 
-def _count(count: int, one: str, many: str = "") -> str:
-    return f"{count} {one if count == 1 else (many or one + 's')}"
-
-
 def _describe_input(path: Path) -> str:
     try:
         if not path.is_dir():
@@ -75,13 +86,6 @@ def _describe_input(path: Path) -> str:
         return f"folder of {len(gamedata.layers_for_input(path))} pack folders"
     except Exception as error:  # a bad folder must not break the window
         return f"unreadable: {error}"
-
-
-def _open_folder(path: Path) -> None:
-    if path.is_file():
-        subprocess.Popen(["explorer", "/select,", str(path)])
-    elif path.is_dir() and hasattr(os, "startfile"):
-        os.startfile(path)
 
 
 @dataclass
@@ -121,8 +125,11 @@ class App:
         self.theme = s.get("theme", "dark")
         self.colors = THEMES[self.theme]
         self.messages: queue.Queue = queue.Queue()
-        self.busy = False
-        self.pending: str | None = None
+        self.busy, self.job = False, "scenes"  # one job at a time, and the page it is for
+        self.pending: dict[str, str] = {}  # page -> what to do there once the running job is done
+        self.said = {"scenes": ["", "Run"], "armor": ["", "Run"]}  # each page's status line and Run button
+        self.old: set[str] = set()  # pages to preview again when they are shown: an option changed
+        self.page = "scenes"
         self.scanned: engine.Scan | None = None
         self.scan_key: tuple | None = None
         self.outcome: engine.Outcome | None = None
@@ -147,10 +154,11 @@ class App:
         self.author = s.get("author", "")
         self.scene_builder = s.get("scene_builder", "")
         self.search_var = tk.StringVar()
-        self.search_var.trace_add("write", lambda *_: self._fill_lists())
+        self.search_var.trace_add("write", lambda *_: self._fill_page())
         self.status_var = tk.StringVar()
 
         root.title(f"slsbPatcher {__version__}")
+        _set_icon(root)
         root.minsize(1100, 720)
         geometry = s.get("geometry", "")
         placed = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", geometry)
@@ -162,6 +170,9 @@ class App:
             root.geometry("1380x860")
         root.report_callback_exception = self._callback_failed
         self._build()
+        if s.get("page") == "armor":
+            self.page = "armor"
+            self.pages.select(1)
         self._apply_theme()
 
         handler = _QueueHandler(self.messages)
@@ -170,13 +181,14 @@ class App:
         if logging.getLogger("slsbpatcher").level in (logging.NOTSET, logging.WARNING):
             logging.getLogger("slsbpatcher").setLevel(logging.INFO)
         root.protocol("WM_DELETE_WINDOW", self._close)
-        root.after(100, self._poll)
+        self._poll_job = root.after(100, self._poll)
         if self.inputs:
             root.after(150, lambda: self._start("preview"))
         else:
-            self._set_report("No load order yet.\n\nMenu > Options: add your MO2 profile folder (for example "
-                             "MO2\\profiles\\Default), a Data folder, or a folder of extracted SLAL packs.")
-            self.status_var.set("Menu > Options to add your load order.")
+            for page in self.said:
+                self._set_report("No load order yet.\n\nMenu > Options: add your MO2 profile folder (for example "
+                                 "MO2\\profiles\\Default), a Data folder, or a folder of extracted SLAL packs.", page)
+                self._say(page, "Menu > Options to add your load order.")
 
     # ------------------------------------------------------------------ layout
 
@@ -199,8 +211,13 @@ class App:
         self.theme_button = tk.Button(top, text="☾" if self.theme == "dark" else "☀", command=self._toggle_theme)
         self.theme_button.grid(row=0, column=3)
 
-        self.panes = ttk.Panedwindow(root, orient="horizontal")
-        self.panes.grid(row=1, column=0, sticky="nsew", padx=12, pady=4)
+        self.pages = ttk.Notebook(root, style="Pages.TNotebook")
+        self.pages.grid(row=1, column=0, sticky="nsew", padx=12, pady=4)
+        self.panes = ttk.Panedwindow(self.pages, orient="horizontal")
+        self.pages.add(self.panes, text="Scenes")
+        self.armor = ArmorPage(self, self.pages)
+        self.pages.add(self.armor.panes, text="Armor keywords")
+        self.pages.bind("<<NotebookTabChanged>>", self._page_changed)
         left = ttk.Frame(self.panes)
         right = ttk.Frame(self.panes)
         self.panes.add(left, weight=3)
@@ -242,39 +259,75 @@ class App:
 
         right.columnconfigure(0, weight=1)
         right.rowconfigure(0, weight=1)
-        self.tabs = ttk.Notebook(right)
-        self.tabs.grid(row=0, column=0, sticky="nsew")
-        report = ttk.Frame(self.tabs, style="Panel.TFrame")
-        report.columnconfigure(0, weight=1)
-        report.rowconfigure(0, weight=1)
-        self.report_text = tk.Text(report, wrap="none", font=MONO, relief="flat", padx=10, pady=8, bd=0,
-                                   highlightthickness=0)
-        self.report_text.grid(row=0, column=0, sticky="nsew")
-        vbar = ttk.Scrollbar(report, orient="vertical", command=self.report_text.yview)
-        vbar.grid(row=0, column=1, sticky="ns")
-        hbar = ttk.Scrollbar(report, orient="horizontal", command=self.report_text.xview)
-        hbar.grid(row=1, column=0, sticky="ew")
-        self.report_text.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
-        self.tabs.add(report, text="Report")
-        changes = ttk.Frame(self.tabs, style="Panel.TFrame")
-        changes.columnconfigure(0, weight=1)
-        changes.rowconfigure(0, weight=1)
-        self.changes_tree = ttk.Treeview(changes, columns=("added", "removed", "detail"))
-        for column, text, width, anchor in (("#0", "What", 360, "w"), ("added", "Added", 64, "e"),
-                                            ("removed", "Removed", 70, "e"), ("detail", "Details", 220, "w")):
-            self.changes_tree.heading(column, text=text, anchor=anchor)
-            self.changes_tree.column(column, width=width, anchor=anchor, stretch=column in ("#0", "detail"))
-        self.changes_tree.grid(row=0, column=0, sticky="nsew")
-        bar = ttk.Scrollbar(changes, orient="vertical", command=self.changes_tree.yview)
-        bar.grid(row=0, column=1, sticky="ns")
-        self.changes_tree.configure(yscrollcommand=bar.set)
-        self.tabs.add(changes, text="Changes")
+        self.tabs, self.report_text, self.changes_tree = self._result_tabs(right, (
+            ("#0", "What", 360, "w"), ("added", "Added", 64, "e"), ("removed", "Removed", 70, "e"),
+            ("detail", "Details", 220, "w")))
 
         self.status = ttk.Label(root, textvariable=self.status_var, style="Muted.TLabel")
         self.status.grid(row=2, column=0, sticky="w", padx=14, pady=(2, 4))
         self.run_button = tk.Button(root, text="Run", command=lambda: self._start("run"), font=BIG, relief="flat",
                                     bd=0, cursor="hand2", pady=14)
         self.run_button.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 12))
+
+    @staticmethod
+    def _result_tabs(parent, columns) -> tuple[ttk.Notebook, tk.Text, ttk.Treeview]:
+        """The right side of a page: the Report text and the Changes tree."""
+        tabs = ttk.Notebook(parent)
+        tabs.grid(row=0, column=0, sticky="nsew")
+        report = ttk.Frame(tabs, style="Panel.TFrame")
+        report.columnconfigure(0, weight=1)
+        report.rowconfigure(0, weight=1)
+        text = tk.Text(report, wrap="none", font=MONO, relief="flat", padx=10, pady=8, bd=0, highlightthickness=0)
+        text.grid(row=0, column=0, sticky="nsew")
+        vbar = ttk.Scrollbar(report, orient="vertical", command=text.yview)
+        vbar.grid(row=0, column=1, sticky="ns")
+        hbar = ttk.Scrollbar(report, orient="horizontal", command=text.xview)
+        hbar.grid(row=1, column=0, sticky="ew")
+        text.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
+        tabs.add(report, text="Report")
+        changes = ttk.Frame(tabs, style="Panel.TFrame")
+        changes.columnconfigure(0, weight=1)
+        changes.rowconfigure(0, weight=1)
+        tree = ttk.Treeview(changes, columns=[c[0] for c in columns if c[0] != "#0"])
+        for column, title, width, anchor in columns:
+            tree.heading(column, text=title, anchor=anchor)
+            tree.column(column, width=width, anchor=anchor, stretch=column in ("#0", "detail"))
+        tree.grid(row=0, column=0, sticky="nsew")
+        bar = ttk.Scrollbar(changes, orient="vertical", command=tree.yview)
+        bar.grid(row=0, column=1, sticky="ns")
+        tree.configure(yscrollcommand=bar.set)
+        tabs.add(changes, text="Changes")
+        return tabs, text, tree
+
+    def _page_changed(self, _event=None) -> None:
+        page = "armor" if self.pages.index("current") == 1 else "scenes"
+        if page == self.page:
+            return
+        self.page = page
+        self._fill_page()  # the search box filters the page shown
+        if not self.busy:
+            self._say(page)
+        scanned, key = (self.armor.scanned, self.armor.scan_key) if page == "armor" else (self.scanned, self.scan_key)
+        if self.inputs and (scanned is None or key != self._scan_key(page) or page in self.old):
+            self._start("preview")
+
+    def _say(self, page: str, status: str | None = None, button: str | None = None) -> None:
+        """Keep a page's status line and Run button; show them when it is the page shown."""
+        said = self.said[page]
+        said[0] = said[0] if status is None else status
+        said[1] = said[1] if button is None else button
+        if page == self.page:
+            self.status_var.set(said[0])
+            if not self.busy:
+                self.run_button.configure(text=said[1])
+
+    def _fill_page(self) -> None:
+        self.armor.fill() if self.page == "armor" else self._fill_lists()
+
+    def _changed(self) -> None:
+        """A tick changed on the page shown."""
+        self._fill_page()
+        self._stale()
 
     def _tree(self, parent, columns) -> ttk.Treeview:
         tree = ttk.Treeview(parent, columns=[c[0] for c in columns], show="headings", selectmode="browse")
@@ -314,7 +367,15 @@ class App:
         style.configure("TNotebook.Tab", background=c["bg"], foreground=c["muted"], padding=(16, 7), font=UI_BOLD,
                         borderwidth=0)
         style.map("TNotebook.Tab", background=[("selected", c["panel"])], foreground=[("selected", c["text"])],
-                  expand=[("selected", (0, 0, 0, 0))])
+                  expand=[("selected", (0, 0, 0, 0))],
+                  padding=[("selected", (16, 7))])
+        # The page bar: larger, and the page shown is marked by its color, not by a box.
+        style.configure("Pages.TNotebook", background=c["bg"], borderwidth=0, tabmargins=(0, 0, 0, 6))
+        style.configure("Pages.TNotebook.Tab", background=c["bg"], foreground=c["muted"], padding=(18, 8),
+                        font=("Segoe UI Semibold", 11), borderwidth=0)
+        style.map("Pages.TNotebook.Tab", background=[("selected", c["select"]), ("active", c["panel"])],
+                  foreground=[("selected", c["text"])], expand=[("selected", (0, 0, 0, 0))],
+                  padding=[("selected", (18, 8))])
         style.configure("TEntry", fieldbackground=c["field"], foreground=c["text"], insertcolor=c["text"],
                         bordercolor=c["border"], lightcolor=c["border"], darkcolor=c["border"], padding=(8, 4))
         style.configure("TButton", background=c["panel"], foreground=c["text"], bordercolor=c["border"],
@@ -334,17 +395,20 @@ class App:
                              relief="flat", bd=0, font=UI_BOLD, padx=12, pady=6, cursor="hand2",
                              highlightthickness=0)
         self.theme_button.configure(text="☾" if self.theme == "dark" else "☀", font=("Segoe UI", 12))
-        self.report_text.configure(bg=c["panel"], fg=c["text"], insertbackground=c["text"],
-                                   selectbackground=c["select"], selectforeground=c["text"])
+        for text in (self.report_text, self.armor.report_text):
+            text.configure(bg=c["panel"], fg=c["text"], insertbackground=c["text"],
+                           selectbackground=c["select"], selectforeground=c["text"])
         self.run_button.configure(bg=c["accent"], fg=c["accent_text"], activebackground=c["accent_dark"],
                                   activeforeground=c["accent_text"], disabledforeground=c["accent_text"],
                                   highlightthickness=0)
-        for tree in (self.packs_tree, self.logs_tree):
+        for tree in (self.packs_tree, self.logs_tree, self.armor.outfits_tree, self.armor.plugins_tree):
             tree.tag_configure("off", foreground=c["off"])
             tree.tag_configure("on", foreground=c["text"])
             tree.tag_configure("convert", foreground=c["good"])
             tree.tag_configure("reconvert", foreground=c["accent"])
             tree.tag_configure("warn", foreground=c["warn"])
+        style.configure("Warn.TLabel", foreground=c["warn"], font=UI_BOLD)
+        self.armor.preview.themed()
 
     def _toggle_theme(self) -> None:
         self.theme = "light" if self.theme == "dark" else "dark"
@@ -358,9 +422,9 @@ class App:
 
     # ------------------------------------------------------------------ menus and dialogs
 
-    def _menu(self) -> tk.Menu:
+    def _menu(self, parent: tk.Misc | None = None) -> tk.Menu:
         c = self.colors
-        return tk.Menu(self.root, tearoff=0, bg=c["panel"], fg=c["text"], activebackground=c["select"],
+        return tk.Menu(parent or self.root, tearoff=0, bg=c["panel"], fg=c["text"], activebackground=c["select"],
                        activeforeground=c["text"], relief="flat", bd=0, font=UI)
 
     def _show_menu(self) -> None:
@@ -368,10 +432,11 @@ class App:
         menu.add_command(label="Options...", command=self._options)
         menu.add_command(label="Refresh preview", command=lambda: self._start("preview", rescan=True))
         menu.add_separator()
-        menu.add_command(label="Tick all packs", command=lambda: self._set_all(self.packs_tree, self._set_pack, True))
-        menu.add_command(label="Untick all packs", command=lambda: self._set_all(self.packs_tree, self._set_pack, False))
-        menu.add_command(label="Tick all logs", command=lambda: self._set_all(self.logs_tree, self._set_log, True))
-        menu.add_command(label="Untick all logs", command=lambda: self._set_all(self.logs_tree, self._set_log, False))
+        for what, tree, set_on in ((("outfits", self.armor.outfits_tree, self.armor.set_outfit),
+                                    ("plugins", self.armor.plugins_tree, self.armor.set_plugin)) if self.page == "armor" else
+                                   (("packs", self.packs_tree, self._set_pack), ("logs", self.logs_tree, self._set_log))):
+            menu.add_command(label=f"Tick all {what}", command=lambda t=tree, s=set_on: self._set_all(t, s, True))
+            menu.add_command(label=f"Untick all {what}", command=lambda t=tree, s=set_on: self._set_all(t, s, False))
         menu.add_separator()
         out = Path(self.out)
         menu.add_command(label="Open output folder", command=lambda: _open_folder(out), state="normal" if out.exists() else "disabled")
@@ -389,17 +454,34 @@ class App:
         win.title("About slsbPatcher")
         win.transient(self.root)
         win.resizable(False, False)
-        text = (f"slsbPatcher {__version__}\n\n"
-                "Patches SexLab P+ scene registries with SLATE action logs and converts SLAL packs that\n"
-                "have no conversion yet. GPL-3.0.\n\n"
-                "Built on SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0)\n"
-                "and the patch rules of SLATE NG (GPL-3.0).\n\n"
-                f"{install.describe() or 'Not installed in an MO2 instance.'}\n\n"
-                f"Settings: {install.settings_path()}\nLog: {runlog.path()}")
-        ttk.Label(win, text=text, justify="left", wraplength=640).pack(padx=20, pady=(16, 10))
+        body = ttk.Frame(win, padding=(20, 18, 24, 10))
+        body.pack(fill="both")
+        head = ttk.Frame(body)
+        head.pack(anchor="w", pady=(0, 6))
+        try:
+            win.icon = tk.PhotoImage(master=win, file=str(ICON.with_suffix(".png"))).subsample(4)  # Tk keeps no reference
+            ttk.Label(head, image=win.icon).pack(side="left", padx=(0, 14))
+        except tk.TclError:
+            pass
+        name = ttk.Frame(head)
+        name.pack(side="left")
+        ttk.Label(name, text=f"slsbPatcher {__version__}", font=BIG).pack(anchor="w")
+        ttk.Label(name, text="by crajjjj, GPL-3.0", style="Muted.TLabel").pack(anchor="w")
+        for title, text in (
+                ("Scenes", "Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that "
+                           "have no conversion yet."),
+                ("Armor keywords", "Measures how much skin outfits show and gives the ones nobody tagged the keywords that "
+                                   "Advanced Nudity Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim go "
+                                   "by, and any item the ones you pick by hand. Keyword Item Distributor gives them out."),
+                ("Built on", "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch "
+                             "rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."),
+                ("This installation", f"{install.describe() or 'Not installed in an MO2 instance.'}\n"
+                                      f"Settings: {install.settings_path()}\nLog: {runlog.path()}")):
+            ttk.Label(body, text=title, style="Title.TLabel").pack(anchor="w", pady=(10, 2))
+            ttk.Label(body, text=text, justify="left", wraplength=640).pack(anchor="w")
         buttons = ttk.Frame(win)
-        buttons.pack(pady=(0, 14))
-        ttk.Button(buttons, text="Open GitHub", command=lambda: webbrowser.open(REPO)).pack(side="left", padx=4)
+        buttons.pack(pady=(8, 16))
+        ttk.Button(buttons, text="Nexus page", command=lambda: webbrowser.open(NEXUS)).pack(side="left", padx=4)
         ttk.Button(buttons, text="Close", command=win.destroy).pack(side="left", padx=4)
         win.wait_visibility()  # a grab on a window that is not mapped yet fails
         win.grab_set()
@@ -408,6 +490,7 @@ class App:
         dialog = OptionsDialog(self)
         if dialog.result == "scan":
             self.scanned, self.scan_key, self.outcome = None, None, None
+            self.armor.forget()
             self._refresh_caption()
             if self.inputs:
                 self._start("preview")
@@ -415,6 +498,8 @@ class App:
                 self.rows, self.log_rows = [], []
                 self._fill_lists()
         elif dialog.result == "preview":
+            self.old = set(self.said)  # the other page previews with the new options when it is shown
+            self.armor.take_rows()
             self._refresh_caption()
             self._stale()
 
@@ -514,22 +599,19 @@ class App:
             set_on(iid, not is_on(iid))
         else:
             return None
-        self._fill_lists()
-        self._stale()
+        self._changed()
         return "break"
 
     def _toggle_selected(self, tree, is_on, set_on):
         for iid in tree.selection():
             set_on(iid, not is_on(iid))
-        self._fill_lists()
-        self._stale()
+        self._changed()
         return "break"
 
     def _set_all(self, tree, set_on, on: bool) -> None:
         for key in tree.get_children():
             set_on(key, on)
-        self._fill_lists()
-        self._stale()
+        self._changed()
 
     # ------------------------------------------------------------------ lists
 
@@ -684,27 +766,34 @@ class App:
 
     def _refresh_caption(self) -> None:
         if not self.inputs:
-            self.caption.configure(text="No load order: Menu > Options.")
+            for caption in (self.caption, self.armor.caption):
+                caption.configure(text="No load order: Menu > Options.")
             return
         parts = []
         for path in self.inputs:
             instance = gamedata.Mo2Instance.read(path)
             parts.append(f"{path} (MO2, profile {instance.selected_profile()})" if instance else str(path))
-        self.caption.configure(text=f"Load order: {'; '.join(parts)}   →   output: {self.out}")
+        for caption in (self.caption, self.armor.caption):
+            caption.configure(text=f"Load order: {'; '.join(parts)}   →   output: {self.out}")
 
     # ------------------------------------------------------------------ report
 
-    def _set_report(self, text: str) -> None:
-        self.report_text.configure(state="normal")
-        self.report_text.delete("1.0", "end")
-        self.report_text.insert("1.0", text)
-        self.report_text.configure(state="disabled")
+    def _report_of(self, page: str) -> tk.Text:
+        return self.armor.report_text if page == "armor" else self.report_text
 
-    def _append_report(self, text: str) -> None:
-        self.report_text.configure(state="normal")
-        self.report_text.insert("end", text + "\n")
-        self.report_text.see("end")
-        self.report_text.configure(state="disabled")
+    def _set_report(self, text: str, page: str = "scenes") -> None:
+        report = self._report_of(page)
+        report.configure(state="normal")
+        report.delete("1.0", "end")
+        report.insert("1.0", text)
+        report.configure(state="disabled")
+
+    def _append_report(self, text: str, page: str = "scenes") -> None:
+        report = self._report_of(page)
+        report.configure(state="normal")
+        report.insert("end", text + "\n")
+        report.see("end")
+        report.configure(state="disabled")
 
     def _fill_changes(self, outcome: engine.Outcome) -> None:
         tree = self.changes_tree
@@ -792,22 +881,25 @@ class App:
             skip_packs=sorted(self.skip_packs), skip_registries=sorted(self.skip_registries),
             skip_animations=list(self.skip_animations))
 
-    def _scan_key(self) -> tuple:
-        return tuple(str(p) for p in self.inputs), tuple(str(p) for p in self.extra_logs)
+    def _scan_key(self, page: str) -> tuple:
+        inputs = tuple(str(p) for p in self.inputs)
+        return (inputs,) if page == "armor" else (inputs, tuple(str(p) for p in self.extra_logs))
 
     def _stale(self) -> None:
         """A tick or an option changed: preview again shortly."""
         if self._preview_job:
             self.root.after_cancel(self._preview_job)
-        self._preview_job = self.root.after(500, lambda: self._start("preview"))
+        self._preview_job = self.root.after(500, lambda page=self.page: self._start("preview", page=page))
 
-    def _start(self, kind: str, rescan: bool = False) -> None:
+    def _start(self, kind: str, rescan: bool = False, page: str = "") -> None:
+        """Preview or run a page (the one shown, unless named) in the background."""
+        page = page or self.page
         self._preview_job = None
         if self.busy:
-            self.pending = "run" if "run" in (kind, self.pending) else kind
+            self.pending[page] = "run" if "run" in (kind, self.pending.get(page)) else kind
             return
         if not self.inputs:
-            self.status_var.set("Menu > Options to add your load order.")
+            self._say(page, "Menu > Options to add your load order.")
             return
         if kind == "run":
             refusal = engine.out_refusal(Path(self.out))
@@ -815,70 +907,81 @@ class App:
                 messagebox.showerror("slsbPatcher", f"{refusal}.\n\nChange the output folder in Menu > Options.")
                 return
         self._remember()
-        options = self._options_for(dry_run=(kind == "preview"))
-        key = self._scan_key()
-        reuse = None if rescan else (self.scanned if self.scan_key == key else None)
-        self.busy = True
+        self.old.discard(page)
+        options = self.armor.options(kind == "preview") if page == "armor" else self._options_for(kind == "preview")
+        key = self._scan_key(page)
+        scanned, scan_key = (self.armor.scanned, self.armor.scan_key) if page == "armor" else (self.scanned, self.scan_key)
+        reuse = None if rescan or scan_key != key else scanned
+        self.busy, self.job = True, page
         self.run_button.configure(text="Working...", state="disabled")
         if kind == "run":
-            self._set_report("")
-            self.status_var.set("Patching and converting...")
+            self._set_report("", page)
+            self.status_var.set("Writing keywords..." if page == "armor" else "Patching and converting...")
         else:
             self.status_var.set("Reading the load order..." if reuse is None else "Previewing...")
-        threading.Thread(target=self._work, args=(kind, options, key, reuse), daemon=True).start()
+        threading.Thread(target=self._work, args=(page, kind, options, key, reuse), daemon=True).start()
 
-    def _work(self, kind: str, options: engine.Options, key: tuple, reuse: engine.Scan | None) -> None:
+    def _work(self, page: str, kind: str, options, key: tuple, found) -> None:
         try:
-            found = reuse
             if found is None:
-                found = engine.scan(options.inputs, options.logs)
-                self.messages.put(("scan", found, key))
-            self.messages.put(("outcome", engine.execute(options, found), kind))
+                found = armor.scan(options.inputs) if page == "armor" else engine.scan(options.inputs, options.logs)
+                self.messages.put(("scan", page, found, key))
+            execute = armor.execute if page == "armor" else engine.execute
+            self.messages.put(("outcome", page, execute(options, found), kind))
         except Exception as error:
-            self.messages.put(("error", error, traceback.format_exc()))
+            self.messages.put(("error", page, error, traceback.format_exc()))
         finally:
-            self.messages.put(("idle",))
+            self.messages.put(("idle", page))
 
     def _poll(self) -> None:
         try:
             while True:
-                message = self.messages.get_nowait()
-                kind = message[0]
-                if kind == "log":
-                    if self.busy:
-                        self._append_report(message[1])
-                    self.status_var.set(message[1][:140])
-                elif kind == "scan":
-                    self.scanned, self.scan_key = message[1], message[2]
-                    self._rows_from_scan()
-                    self._refresh_caption()
-                    self._fill_lists()
-                elif kind == "outcome":
-                    self.outcome = outcome = message[1]
-                    runlog.write(outcome.report)
-                    self._set_report("\n".join(outcome.report))
-                    self._fill_changes(outcome)
-                    self._fill_lists()
-                    if message[2] == "run":
-                        self._after_run(outcome)
-                    else:
-                        self._after_preview(outcome)
-                elif kind == "error":
-                    runlog.write([message[2]])  # the report pane is gone once the window closes
-                    self._append_report(message[2])
-                    self.status_var.set(f"Failed: {message[1]}")
-                    messagebox.showerror("slsbPatcher", str(message[1]))
-                elif kind == "idle":
-                    self.busy = False
-                    self.run_button.configure(state="normal")
-                    if self.run_button["text"] == "Working...":
-                        self.run_button.configure(text="Run")
-                    if self.pending:
-                        pending, self.pending = self.pending, None
-                        self._start(pending)
+                self._take(*self.messages.get_nowait())
         except queue.Empty:
             pass
-        self.root.after(100, self._poll)
+        self._poll_job = self.root.after(100, self._poll)
+
+    def _take(self, kind: str, page: str, *message) -> None:
+        """One message of the worker thread."""
+        if kind == "log":  # logging does not know the page; one job runs at a time, so it is that job's
+            text = page
+            if self.busy:
+                self._append_report(text, self.job)
+            self.status_var.set(text[:140])
+        elif kind == "scan":
+            found, key = message
+            if page == "armor":
+                self.armor.take_scan(found, key)
+            else:
+                self.scanned, self.scan_key = found, key
+                self._rows_from_scan()
+                self._fill_lists()
+            self._refresh_caption()
+        elif kind == "outcome":
+            outcome, asked = message
+            runlog.write(outcome.report)
+            self._set_report("\n".join(outcome.report), page)
+            if page == "armor":
+                self.armor.take_outcome(outcome)
+                self._say(page, *(self.armor.after_run if asked == "run" else self.armor.after_preview)(outcome))
+            else:
+                self.outcome = outcome
+                self._fill_changes(outcome)
+                self._fill_lists()
+                (self._after_run if asked == "run" else self._after_preview)(outcome)
+        elif kind == "error":
+            error, details = message
+            runlog.write([details])  # the report pane is gone once the window closes
+            self._append_report(details, page)
+            self._say(page, f"Failed: {error}", "Run")
+            messagebox.showerror("slsbPatcher", str(error))
+        elif kind == "idle":
+            self.busy = False
+            self.run_button.configure(state="normal")
+            self._say(self.page)
+            if self.pending:  # the page shown first
+                page = self.page if self.page in self.pending else next(iter(self.pending))
+                self._start(self.pending.pop(page), page=page)
 
     def _after_preview(self, o: engine.Outcome) -> None:
         parts = []
@@ -892,8 +995,7 @@ class App:
         text = "Preview: " + (", ".join(parts) if parts else "nothing to do") + ". Tick or untick, then press Run."
         if o.problems:
             text += f" {_count(len(o.problems), 'problem')} in the report."
-        self.status_var.set(text)
-        self.run_button.configure(text="Run" if o.patched or o.would_convert else "Run (nothing to write)")
+        self._say("scenes", text, "Run" if o.patched or o.would_convert else "Run (nothing to write)")
 
     def _after_run(self, o: engine.Outcome) -> None:
         instance = install.mo2()
@@ -909,8 +1011,7 @@ class App:
             text = "Nothing to write."
         if o.problems:
             text += f" {_count(len(o.problems), 'problem')} in the report."
-        self.status_var.set(text)
-        self.run_button.configure(text="Done. Run again")
+        self._say("scenes", text, "Done. Run again")
 
     # ------------------------------------------------------------------ settings
 
@@ -923,12 +1024,13 @@ class App:
             "skip_animations": list(self.skip_animations),
             "update": [str(p) for p in self.update_dirs], "out": "" if self.out == str(install.default_out()) else self.out, "zip": self.zip, "patch": self.patch,
             "placement": self.placement, "convert": self.convert, "official_tags": self.official,
-            "author": self.author, "scene_builder": self.scene_builder})
+            "author": self.author, "scene_builder": self.scene_builder, "page": self.page, **self.armor.remember()})
         self.settings.pop("stricter_futa", None)  # an option before 0.3.0
         _save_settings(self.settings)
 
     def _close(self) -> None:
         self._remember()
+        self.root.after_cancel(self._poll_job)
         self.root.destroy()
 
 
@@ -965,6 +1067,9 @@ class OptionsDialog(tk.Toplevel):
         self.minsize(640, 360)
         self.geometry(f"{width}x{height}+{max(x, 0)}+{y}")
         self.wait_visibility()  # a grab on a window that is not mapped yet fails
+        if app.page == "armor":  # its options are further down than a small screen shows
+            self.update_idletasks()
+            self.canvas.yview_moveto(self.keywords.master.winfo_y() / max(self.body.winfo_reqheight(), 1))
         self.grab_set()
         self.wait_window()
 
@@ -986,7 +1091,7 @@ class OptionsDialog(tk.Toplevel):
         c = self.app.colors
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
-        canvas = tk.Canvas(self, bg=c["bg"], highlightthickness=0, bd=0)
+        canvas = self.canvas = tk.Canvas(self, bg=c["bg"], highlightthickness=0, bd=0)
         canvas.grid(row=0, column=0, sticky="nsew")
         bar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
         bar.grid(row=0, column=1, sticky="ns")
@@ -997,7 +1102,7 @@ class OptionsDialog(tk.Toplevel):
         body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
         # The wheel scrolls the body wherever the pointer is, except over a list, which scrolls itself.
-        self.bind("<MouseWheel>", lambda e: None if isinstance(e.widget, tk.Listbox)
+        self.bind("<MouseWheel>", lambda e: None if isinstance(e.widget, (tk.Listbox, ttk.Treeview))
                   else canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
         self.footer = ttk.Frame(self, padding=(14, 8, 14, 12))
         self.footer.grid(row=1, column=0, columnspan=2, sticky="ew")
@@ -1069,8 +1174,18 @@ class OptionsDialog(tk.Toplevel):
         ttk.Label(frame, style="Muted.TLabel", text=f"Leave empty for {found}. Another one must be Scene Builder 3.1.2 or later.").grid(
             row=5, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
-        frame = ttk.LabelFrame(body, text="Output", padding=8)
+        frame = ttk.LabelFrame(body, text="Armor keywords to give out", padding=8)
         frame.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        self.keywords = KeywordList(frame, self.app.armor)
+        self.keywords.pack(fill="x")
+        ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
+            "Only items without any keyword of that mod get them; what you or a KID file tagged stays as it is. "
+            "Advanced Nudity Detection adds its keywords up: an outfit that gets one for the bottom but none for the top "
+            "counts as topless. Keywords you picked for an item by right-click are written whatever is ticked here.")).pack(
+            anchor="w", pady=(4, 0))
+
+        frame = ttk.LabelFrame(body, text="Output", padding=8)
+        frame.grid(row=5, column=0, sticky="ew", pady=(10, 0))
         frame.columnconfigure(1, weight=1)
         ttk.Label(frame, text="Folder").grid(row=0, column=0, sticky="w")
         ttk.Entry(frame, textvariable=self.out_var).grid(row=0, column=1, sticky="ew", padx=8)
@@ -1078,7 +1193,7 @@ class OptionsDialog(tk.Toplevel):
         ttk.Checkbutton(frame, text="Also pack it into a .zip beside the folder", variable=self.zip_var).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left", text=(
-            "The folder is replaced on every run. Installed in MO2, the default is the mod \"slsbPatcher Output\" "
+            "Both pages write here, and a run replaces what its page wrote before. Installed in MO2, the default is the mod \"slsbPatcher Output\" "
             "in MO2's mods folder, which MO2 lists once slsbPatcher closes.")).grid(
             row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
@@ -1191,11 +1306,13 @@ class OptionsDialog(tk.Toplevel):
             self.update_dirs != app.update_dirs or self.patch_var.get() != app.patch or self.convert_var.get() != app.convert
             or self.placement_var.get() != app.placement
             or self.official_var.get() != app.official
+            or self.keywords.off != app.armor.withheld
             or self.zip_var.get() != app.zip or self.author_var.get() != app.author
             or self.sb_var.get() != app.scene_builder or self.out_var.get().strip() != app.out)
         app.inputs, app.extra_logs, app.update_dirs = self.inputs, self.logs, self.update_dirs
         app.patch, app.convert, app.official = self.patch_var.get(), self.convert_var.get(), self.official_var.get()
         app.placement = self.placement_var.get()
+        app.armor.withheld = set(self.keywords.off)
         app.zip, app.author = self.zip_var.get(), self.author_var.get()
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
         app._remember()

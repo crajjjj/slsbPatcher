@@ -3,8 +3,9 @@
     py scripts/build.py            everything
     py scripts/build.py --no-exe   only Scene Builder's CLI and the tests (enough for `py -m slsbpatcher`)
 
-Needs Rust 1.95+ (rustup) for the CLI and the repo's .venv with PyInstaller for the exe:
-    py -m venv .venv && .venv\\Scripts\\python -m pip install pyinstaller
+Needs Rust 1.95+ (rustup) for the CLI, numpy and lz4 for the tests, and the repo's .venv with
+PyInstaller for the exe:
+    py -m venv .venv && .venv\\Scripts\\python -m pip install pyinstaller numpy lz4
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCENE_BUILDER = ROOT / "lib" / "SexLab-Scene-Builder"
 EXE = "scene_builder_cli.exe" if os.name == "nt" else "scene_builder_cli"
+ICONS = [ROOT / "slsbpatcher" / name for name in ("icon.ico", "icon.png")]  # drawn by scripts/icon.py
 
 sys.path.insert(0, str(ROOT))
 from slsbpatcher import __version__  # noqa: E402
@@ -50,13 +52,14 @@ def build_exes() -> list[Path]:
     """slsbPatcher.exe, the window without a console, and slsbPatcher-cli.exe, the command line."""
     python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.exists():
-        sys.exit("no .venv: py -m venv .venv && .venv\\Scripts\\python -m pip install pyinstaller")
+        sys.exit("no .venv: py -m venv .venv && .venv\\Scripts\\python -m pip install pyinstaller numpy lz4")
     work = ROOT / "build"
     built = []
-    for name, mode, entry, extra in (("slsbPatcher", "--windowed", "entry_gui.py", []),
+    data = [arg for icon in ICONS for arg in ("--add-data", f"{icon}{os.pathsep}slsbpatcher")]
+    for name, mode, entry, extra in (("slsbPatcher", "--windowed", "entry_gui.py", data),
                                      ("slsbPatcher-cli", "--console", "entry.py", ["--exclude-module", "tkinter"])):
         subprocess.run([str(python), "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", mode, *extra,
-                        "--name", name, "--paths", str(ROOT),
+                        "--name", name, "--icon", str(ICONS[0]), "--paths", str(ROOT),
                         "--distpath", str(work / "dist"), "--workpath", str(work / "work"), "--specpath", str(work),
                         str(ROOT / "scripts" / entry)], cwd=ROOT, check=True)
         built.append(work / "dist" / (f"{name}.exe" if os.name == "nt" else name))
@@ -79,6 +82,10 @@ def package(exes: list[Path], cli: Path) -> Path:
         zf.write(ROOT / "LICENSE", "LICENSE.txt")
         zf.write(ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md")
         zf.write(SCENE_BUILDER / "LICENSE", "licenses/SexLab-Scene-Builder-LICENSE.txt")
+        for name in ("numpy", "lz4"):  # both are inside the exes
+            for folder in sorted((ROOT / ".venv").rglob(f"{name}-*.dist-info/licenses")):
+                for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+                    zf.write(path, f"licenses/{name}/{path.relative_to(folder).as_posix()}")
         zf.writestr("licenses/SexLab-Scene-Builder-COMMIT.txt",
                     f"scene_builder_cli.exe was built from {url} at {commit}\n")
     return archive

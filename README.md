@@ -1,11 +1,20 @@
+<img src="https://raw.githubusercontent.com/crajjjj/slsbPatcher/main/slsbpatcher/icon.png" alt="" width="96" align="right">
+
 # slsbPatcher
 
-Keeps your SexLab P+ scene registries in step with your SLAL animation packs and your
-SLATE action logs.
+Two tools in one window, both of which read your whole load order and fill in what is missing:
+
+* **Scenes** keeps your SexLab P+ scene registries in step with your SLAL animation packs and your
+  SLATE action logs.
+* **[Armor keywords](#armor-keywords)** measures how much skin each outfit shows and gives the ones
+  nobody tagged the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman and
+  Schlongs of Skyrim go by. You can also pick the keywords of any item yourself.
+
+Everything goes into one output folder, a mod of its own (installed in MO2, slsbPatcher makes it
+for you). Your packs and your other mods are never changed.
 
 SexLab P+ does not read SLAL packs or SLATE action logs. It reads scene registries
-(`.slr` files) built by SexLab Scene Builder. slsbPatcher looks at your whole load order and,
-for every SLAL pack:
+(`.slr` files) built by SexLab Scene Builder. So, for every SLAL pack in your load order:
 
 * **the pack already has a conversion** (an automated SLSB conversion, or a registry the pack's
   author made): that registry is **patched** with your action logs. Scenes, the stage graph and
@@ -15,16 +24,16 @@ for every SLAL pack:
 * **the pack has no conversion yet**: it is **converted** by SexLab Scene Builder's own SLAL
   import, with your action logs; it writes the registry, the FNIS list and the behavior files.
 
-Everything goes into one output folder, a mod of its own (installed in MO2, slsbPatcher makes it
-for you). Your packs and your other mods are never changed.
-
 ## What you need
 
-* SexLab P+ 2.17 or newer.
+* For the scenes: SexLab P+ 2.17 or newer.
 * Windows. The release zip holds `slsbPatcher.exe` (the window), `slsbPatcher-cli.exe` (the
   command line) and `scene_builder_cli.exe`; nothing else is needed (no FNIS for Modders, no
   hkxconv, no base game copy, no Python).
 * Pandora or Nemesis, run after any slsbPatcher run that converted a pack.
+* For the armor keywords: Keyword Item Distributor (KID), and any of Advanced Nudity
+  Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim. That page needs neither
+  SexLab P+ nor SLAL packs.
 
 ## Install
 
@@ -79,16 +88,16 @@ and this one does not, only from the mod holding that earlier output. Keep the S
 installed: conversions use their animation files.
 
 To **update slsbPatcher**, install the new zip over the `slsbPatcher` mod and choose *Merge*. The
-executable entry keeps working, and your ticks, the animations you left out and the log stay
-(`slsbPatcher.settings.json` and `slsbPatcher.log` live in the `slsbPatcher` mod folder; *Replace*
-would delete them). To **undo** everything slsbPatcher did, untick `slsbPatcher Output`. To
-**remove** it, delete the two mods and the executable entry.
+executable entry keeps working, and your ticks, the animations you left out, the armor keywords you
+picked by hand and the log stay (`slsbPatcher.settings.json` and `slsbPatcher.log` live in the
+`slsbPatcher` mod folder; *Replace* would delete them). To **undo** everything slsbPatcher did,
+untick `slsbPatcher Output`. To **remove** it, delete the two mods and the executable entry.
 
 **Save your settings before you update your modlist.** If slsbPatcher came with a modlist (one
 installed with Wabbajack, for example), updating that list reinstalls its mods and resets the
-`slsbPatcher` mod folder: your settings are gone, the ticks and the animations you left out
-among them. Copy `slsbPatcher.settings.json` out of `<your MO2>\mods\slsbPatcher` before the
-update and put it back afterwards.
+`slsbPatcher` mod folder: your settings are gone, the ticks, the animations you left out and the
+armor keywords you picked by hand among them. Copy `slsbPatcher.settings.json` out of
+`<your MO2>\mods\slsbPatcher` before the update and put it back afterwards.
 
 Started outside MO2 (the exe double-clicked in its mod folder), it writes the mod
 `slsbPatcher Output` itself, replacing it whole.
@@ -111,7 +120,10 @@ and replace the installed output with the new one.
 ## The window
 
 It is laid out like Pandora. On the left, everything the run can touch, each row with a tick
-box; on the right, the report; at the bottom, one big **Run** button.
+box; on the right, the report; at the bottom, one big **Run** button. The two tabs at the top,
+**Scenes** and **Armor keywords**, are two tools in one window: **Run** runs the one you are looking
+at. This is the Scenes page; the other one works the same way and is described
+[below](#armor-keywords).
 
 * **SLAL packs and registries**: every SLAL json in the load order (and every registry that no
   installed SLAL json is the source of, such as a hand-made or carried-over conversion), with
@@ -133,13 +145,120 @@ box; on the right, the report; at the bottom, one big **Run** button.
 
 *Menu > Options* holds the load order (an MO2 instance or profile folder, a Data folder, or a
 folder of extracted SLAL packs; or drop such a folder onto `slsbPatcher.exe`), extra action
-logs, patch, placement and convert on or off, P+ official tags, the converter settings and the output
-folder. The window remembers everything, ticks included, in `slsbPatcher.settings.json` beside
-the exe, so the next time it opens it previews at once and Run is one click.
+logs, patch, placement and convert on or off, P+ official tags, the converter settings, the armor
+keywords to give out and the output folder. The window remembers everything, ticks included, in
+`slsbPatcher.settings.json` beside the exe, so the next time it opens it previews at once and Run is
+one click. **About** shows the version, the MO2 it reads and writes, and where the settings and the
+log are.
 
 An output folder chosen there wins over the MO2 setting. It must be empty (an MO2 mod holding
 only its `meta.ini` counts) or an earlier slsbPatcher output, and under MO2 it may not be inside
 the game's Data folder. Clear the field to follow MO2 again.
+
+## Armor keywords
+
+Advanced Nudity Detection (AND), SexLab Aroused (SLA), The New Gentleman (TNG) and Schlongs of
+Skyrim (SOS) cannot see what an outfit looks like. They go by keywords on the item, and an outfit
+without any counts as covering everything. Most lists have keywords for the well-known armors and
+nothing for the rest, so a character in an untagged bikini counts as fully dressed.
+
+The **Armor keywords** page finds those outfits. It puts every female outfit of your load order on
+the female body you have installed, measures how much of the chest, groin and butt its mesh covers,
+and writes one KID file, `slsbPatcher_Armor_KID.ini`, into the output mod. KID gives out the
+keywords at every game start: there is no plugin, nothing goes into your save, and unticking the
+output mod undoes it.
+
+* **Only gaps are filled.** An outfit that has any AND keyword, on the item itself or from an
+  installed KID file, gets no others from AND; the same for the other three mods. What you or a mod
+  author tagged stays as it is.
+* **Items that get keywords** (the upper list) shows what was measured and which keywords each item
+  gets. **Their plugins** (the lower list) leaves a whole mod alone with one tick. To see why an
+  outfit is not listed, type its name into the search box: it then shows up in grey, with the reason.
+* **You choose which keywords are given out.** *Menu > Options* lists all of them under *Armor
+  keywords to give out*, with what each one stands for and how many items it would go to. Untick a
+  keyword, or a mod's name to turn off all of its keywords.
+* **You can pick the keywords of an item yourself.** [See below](#keywords-by-hand).
+* **Preview** shows the outfit you click: its mesh on a plain figure, from the front and the back,
+  with a dot wherever the coverage was measured, green for covered and red for bare. Drag to turn
+  it. Below it are the shares for each part of the body, whether the outfit leaves a man's groin
+  bare, and a tick box to leave the outfit alone. It works for every outfit the search box finds, not
+  just the ones that get keywords. Textures are not drawn: the measurement does not see them either.
+* Right-click an item for **Open mesh**, which opens its mesh in the program you have set for
+  `.nif` files (NifSkope, for example). A mesh packed in a BSA cannot be opened that way.
+* **Changes** lists the result by keyword and by plugin, down to how much of each part of the body
+  is covered.
+* The first look at a load order measures every untagged outfit, which takes some seconds to a
+  minute. After that only new or changed meshes are measured. The measurements are kept in
+  `slsbPatcher.armor-cache.json` beside the settings; it can be deleted at any time.
+
+### What an outfit gets
+
+| It leaves bare | AND | SLA |
+|---|---|---|
+| nothing | none needed | none needed |
+| chest, groin and butt | `AND_EffectivelyNaked` | `EroticArmor` |
+| chest and groin | `AND_ArmorTop_NoCover`, `AND_ArmorBottom_NoCover`, `AND_AssCurtain` | `EroticArmor` |
+| chest | `AND_ArmorTop_NoCover` (`AND_Bra_NoCover` for an open bra) and what covers below | `SLA_ArmorHalfNaked` |
+| groin | what covers the chest and `AND_ArmorBottom_NoCover`, with `AND_AssCurtain` if the butt is covered | `SLA_ArmorHalfNaked` |
+| butt | what covers the chest and `AND_Thong` | `SLA_ArmorHalfNaked` |
+
+"What covers" is `AND_ArmorTop` or `AND_Bra` above, and `AND_ArmorBottom`, `AND_Underwear` or
+`AND_Thong` below. An outfit that covers the chest and leaves butt and belly bare gets
+`SLA_ArmorHalfNakedBikini` instead of `SLA_ArmorHalfNaked`. Bras, panties and skirts in other slots
+get their AND keyword when they belong to such an outfit (same plugin), so a bikini worn whole
+counts as covering what it covers. Only keywords that exist in your load order are written.
+
+And, for the kind of clothes and the two body mods:
+
+| What | Keyword |
+|---|---|
+| shoes with high heels | `SLA_KillerHeels` |
+| a separate thong, a separate bra (not restraints) | `SLA_ThongT`, `SLA_Brabikini` |
+| the groin is bare on women and men | `TNG_Revealing`, `SOS_Revealing` |
+| the groin is bare on women, and men get trousers or a loincloth | `TNG_RevealingOnlyWomen`, and `SOS_Revealing` if TNG is installed too |
+| a separate piece that covers the groin under such an outfit | `TNG_Covering` |
+
+The three SLA keywords in that table come from Baka's version of SexLab Aroused, and are written
+only if yours has them. SOS has one keyword for both sexes: without TNG's keyword beside it, it
+would show a man through his trousers, so such an outfit gets it only together with TNG's.
+
+### Keywords by hand
+
+Right-click an item and open **Keywords**: every keyword of the four mods is there with a tick, on
+for what the item has or gets. Tick one to give it, untick one to keep it off. **All keywords...**
+opens a list with a search box that looks through every keyword in your load order, whichever mod it
+belongs to. The **Keywords** button of the Preview tab opens the same menu.
+
+* What you pick counts for more than what was measured, stays with the item (the list says *set by
+  hand*) and is written even if the keyword is turned off in the options.
+* It works for every item women can wear. Type a name into the search box to find one that is not
+  in the list: a covering robe, a necklace, a pair of gloves.
+* Where an item can only be one thing (`EroticArmor` or `SLA_ArmorHalfNaked`, revealing or
+  covering), the one you tick takes the place of the measured one.
+* A keyword the item has from its own mod or another KID file shows as *has it* and cannot be taken
+  away: KID only adds.
+* **Back to what was measured** forgets your picks for that item.
+* Your picks are kept in `slsbPatcher.settings.json`. The command line does not read them: it has
+  `--give` and `--withhold` for that ([Options](#options)).
+
+### Good to know
+
+* The mesh is what counts. Lace, and holes that are only painted into a texture, count as cloth;
+  cloth the game draws half transparent does not count.
+* Keywords about style (`SLA_ArmorPretty`, `SLA_ArmorIllegal` and so on) cannot be measured. Give
+  them [by hand](#keywords-by-hand).
+* AND adds up the keywords of everything worn. If you turn off single AND keywords, an outfit that
+  gets one for the bottom but none for the top counts as topless.
+* Items named for a child or a teenager are never tagged, not by hand either.
+* Of what men wear only the groin is measured, for TNG and SOS. A keyword sits on the item, so a man
+  wearing an item tagged for AND or SLA has that keyword too.
+* TNG's own ini files, and what you chose for an outfit in TNG's menu, are read and respected. Once
+  an outfit has its keyword from slsbPatcher, TNG no longer looks at its menu for it: change it here,
+  or run slsbPatcher again after you changed it there.
+* Run it again after you install outfits or build others in BodySlide. The file is written anew each
+  time: put lines of your own into a KID file of your own, and slsbPatcher will respect them.
+
+Each page replaces only the files it wrote itself, so the two can share the output mod.
 
 ## Command line
 
@@ -151,11 +270,13 @@ slsbPatcher-cli "C:\Modding\MO2\profiles\Default"
 slsbPatcher-cli "C:\Modding\MO2\profiles\Default" --logs "D:\Hentairim Tags" --skip-log "SLATE_ActionLog - OsmelMC.json"
 slsbPatcher-cli "D:\Extracted SLAL Packs" --logs "D:\SLATE logs" --out "D:\My Conversion"
 slsbPatcher-cli "C:\Games\Skyrim Special Edition\Data"
+slsbPatcher-cli --armor "C:\Modding\MO2\profiles\Default"
+slsbPatcher-cli --armor --without SOS --give "0x800~Dresses.esp=SLA_MiniSkirt,SLA_KillerHeels"
 ```
 
 Without a folder it uses the MO2 it is installed in. Add `--dry-run` to see the report without
 writing anything, and `--summary` to print only its summary. The report is also saved in the
-output as `slsbPatcher/report.txt`.
+output as `slsbPatcher/report.txt` (`slsbPatcher/armor-report.txt` with `--armor`).
 
 ## The report
 
@@ -197,7 +318,8 @@ game would see them:
   (`*.slsb.json`, usually in `Registry/Source`),
 * the action logs in `SKSE/Plugins/SLATE/*.json`, plus any `--logs` you give it.
 
-Only loose files are read. A pack packed into a BSA is not seen.
+Only loose files are read. A pack packed into a BSA is not seen. (The armor page reads the active
+plugins, the `_KID.ini` files and the outfit meshes, and those from BSAs too.)
 
 ## When is a pack "already converted"?
 
@@ -332,18 +454,32 @@ off in game, which keeps them in the registry.
 | `-s`, `--summary` | print only the summary of the report |
 | `--scene-builder EXE` | a different `scene_builder_cli.exe` (Scene Builder 3.1.2 or later) |
 
+With `--armor`, which writes [armor keywords](#armor-keywords) instead of patching and converting
+(`--out`, `--zip`, `--dry-run` and `--summary` work there too):
+
+| Option | |
+|---|---|
+| `--armor` | measure the outfits and write `slsbPatcher_Armor_KID.ini` |
+| `--without KEYWORD` | do not give out this keyword, or any of `AND`, `SLA`, `TNG` or `SOS`; repeatable |
+| `--give ID=KEYWORD` | give this item a keyword whatever was measured; several with commas (`0x800~Plugin.esp=EroticArmor,SLA_MiniSkirt`); repeatable |
+| `--withhold ID=KEYWORD` | do not give this item a keyword it would get; written like `--give`; repeatable |
+| `--skip-armor ID` | leave this item alone, named as the report does (`0x800~Plugin.esp`); repeatable |
+| `--skip-plugin NAME` | leave every item of this plugin alone; repeatable |
+
 ## Building from source
 
 ```
 git clone --recurse-submodules https://github.com/crajjjj/slsbPatcher
 cd slsbPatcher
+py -m pip install numpy lz4         # the armor page measures with numpy and reads BSAs with lz4
 py scripts/build.py --no-exe        # builds bin/scene_builder_cli.exe (Rust 1.95+) and runs the tests
 py -m slsbpatcher                   # the window (Python 3.10+ with tkinter)
 py -m slsbpatcher --help            # the command line
 ```
 
-`py scripts/build.py` also builds `slsbPatcher.exe` and `slsbPatcher-cli.exe` with PyInstaller (from a `.venv` in the repo)
-and packs `Release/slsbPatcher-<version>.zip`.
+`py scripts/build.py` also builds `slsbPatcher.exe` and `slsbPatcher-cli.exe` with PyInstaller (from a
+`.venv` in the repo) and packs `Release/slsbPatcher-<version>.zip`. The icon is drawn by
+`scripts/icon.py`, which needs Pillow; its result is in the repo, so a build does not run it.
 
 ## Credits and license
 
@@ -351,6 +487,7 @@ slsbPatcher is GPL-3.0. It contains:
 
 * the patch rules of SLATE NG (GPL-3.0);
 * `scene_builder_cli.exe`, built from SexLab Scene Builder by Scrab, I unpause, Miss Corruption and
-  BabyImpala (Apache-2.0), from BabyImpala's fork.
+  BabyImpala (Apache-2.0), from BabyImpala's fork;
+* NumPy (BSD-3-Clause) and lz4 (BSD), for the armor keywords and the preview.
 
 See `THIRD_PARTY_NOTICES.md`.

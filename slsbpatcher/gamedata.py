@@ -326,8 +326,8 @@ def real_mod_folder(virtual_exe: Path, cwd: Path | None = None) -> Path | None:
     return path.parent if path else None
 
 
-def mo2_layers(folder: Path) -> list[Layer] | None:
-    """The layers of an MO2 profile or instance folder, lowest priority first, or None."""
+def mo2_profile(folder: Path) -> tuple[Mo2Instance, Path] | None:
+    """The MO2 instance and the profile folder an input stands for, or None when it is neither."""
     profile = folder if _child(folder, "modlist.txt") else None
     instance = Mo2Instance.read(folder.parent.parent if profile else folder)
     if instance is None:
@@ -339,6 +339,15 @@ def mo2_layers(folder: Path) -> list[Layer] | None:
         profile = _child(instance.profiles, instance.selected_profile())
         if not profile or not _child(profile, "modlist.txt"):
             return None
+    return instance, profile
+
+
+def mo2_layers(folder: Path) -> list[Layer] | None:
+    """The layers of an MO2 profile or instance folder, lowest priority first, or None."""
+    found = mo2_profile(folder)
+    if not found:
+        return None
+    instance, profile = found
 
     enabled = []
     for line in _child(profile, "modlist.txt").read_text(encoding="utf-8-sig", errors="replace").splitlines():

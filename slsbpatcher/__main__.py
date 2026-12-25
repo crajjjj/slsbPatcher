@@ -8,6 +8,7 @@ from .console import pause, started_from_explorer
 CLI_HINT = """slsbPatcher-cli.exe is slsbPatcher's command line. For the window, start slsbPatcher.exe.
 
     slsbPatcher-cli "C:\\Modding\\MO2\\profiles\\Default"
+    slsbPatcher-cli --armor "C:\\Modding\\MO2\\profiles\\Default"
     slsbPatcher-cli --help
 """
 

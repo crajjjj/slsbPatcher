@@ -358,17 +358,25 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
 
 
-def _remove_stale(out: Path, files: set[str]) -> None:
-    """Delete what the previous run wrote into `out` and this one does not, by its manifest.
+SECTIONS = ("files", "armor_files")  # what each page wrote, in the manifest: scenes, armor keywords
+REPORTS = ("report.txt", "armor-report.txt")
+
+
+def read_manifest(out: Path) -> dict:
+    marker = out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]
+    try:
+        manifest = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def _remove_stale(out: Path, previous: set[str], files: set[str]) -> None:
+    """Delete what the previous run wrote into `out` and this one does not.
 
     Nothing else in the folder is touched: an MO2 mod's meta.ini, or other programs' files in
     overwrite or in the game's Data folder, stay.
     """
-    marker = out / gamedata.OUTPUT_MARKER[0] / gamedata.OUTPUT_MARKER[1]
-    try:
-        previous = set(json.loads(marker.read_text(encoding="utf-8")).get("files", []))
-    except (OSError, ValueError, AttributeError):
-        return
     for rel in sorted(previous - files):
         path = out.joinpath(*rel.split("/"))
         if path.is_file():
@@ -379,23 +387,49 @@ def _remove_stale(out: Path, files: set[str]) -> None:
                 folder.rmdir()
 
 
-def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes]) -> None:
-    out = options.out.resolve()
+def write_files(out: Path, inputs: list[Path], files: dict[str, bytes], section: str = SECTIONS[0]) -> Path:
+    """Write one page's files into the output folder and its manifest.
+
+    The pages share the folder: each replaces only what it wrote itself before.
+    """
+    out = out.resolve()
     refusal = out_refusal(out)
     if refusal:
         raise RuntimeError(refusal)
     out.mkdir(parents=True, exist_ok=True)
-    _remove_stale(out, set(out_files))
-    for rel, content in sorted(out_files.items()):
+    manifest = read_manifest(out)
+    _remove_stale(out, set(manifest.get(section, [])), set(files))
+    for rel, content in sorted(files.items()):
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
     manifest = {"tool": "slsbPatcher", "version": __version__, "created": datetime.now().isoformat(timespec="seconds"),
-                "inputs": [str(p) for p in options.inputs], "files": sorted(out_files)}
+                "inputs": [str(p) for p in inputs]} | {name: manifest.get(name, []) for name in SECTIONS}
+    manifest[section] = sorted(files)
     marker = out / gamedata.OUTPUT_MARKER[0]
     marker.mkdir(exist_ok=True)
     (marker / gamedata.OUTPUT_MARKER[1]).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    outcome.written, outcome.written_files, outcome.out = len(out_files), sorted(out_files), out
+    return out
+
+
+def pack_zip(out: Path) -> Path:
+    """Pack what slsbPatcher wrote into the output folder: in the game's Data folder everything
+    else is the game."""
+    manifest, marker = read_manifest(out), gamedata.OUTPUT_MARKER[0]
+    written = sorted({rel for name in SECTIONS for rel in manifest.get(name, [])})
+    written += [f"{marker}/{name}" for name in (gamedata.OUTPUT_MARKER[1], *REPORTS)]
+    target = zip_path(out)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in written:
+            path = out.joinpath(*rel.split("/"))
+            if path.is_file():
+                zf.write(path, rel)
+    return target
+
+
+def _write_output(options: Options, outcome: Outcome, out_files: dict[str, bytes]) -> None:
+    outcome.out = write_files(options.out, options.inputs, out_files)
+    outcome.written, outcome.written_files = len(out_files), sorted(out_files)
 
 
 def execute(options: Options, found: Scan | None = None) -> Outcome:
@@ -539,14 +573,9 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
     outcome.report = outcome.summary + [""] + _details(outcome, data, replaced)
     if outcome.out:
         marker = outcome.out / gamedata.OUTPUT_MARKER[0]
-        (marker / "report.txt").write_text("\n".join(outcome.report) + "\n", encoding="utf-8")
+        (marker / REPORTS[0]).write_text("\n".join(outcome.report) + "\n", encoding="utf-8")
         if options.zip:
-            # Only what this run wrote: in the game's Data folder everything else is the game.
-            written = sorted(outcome.written_files) + [f"{gamedata.OUTPUT_MARKER[0]}/{name}"
-                                                        for name in (gamedata.OUTPUT_MARKER[1], "report.txt")]
-            with zipfile.ZipFile(zip_path(outcome.out), "w", zipfile.ZIP_DEFLATED) as zf:
-                for rel in written:
-                    zf.write(outcome.out.joinpath(*rel.split("/")), rel)
+            pack_zip(outcome.out)
     return outcome
 
 

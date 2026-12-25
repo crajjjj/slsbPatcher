@@ -1,2 +1,3 @@
-"""slsbPatcher: patch SexLab P+ scene registries with SLATE action logs, convert SLAL packs that have none."""
-__version__ = "0.3.0"
+"""slsbPatcher: patch SexLab P+ scene registries with SLATE action logs, convert SLAL packs that have none,
+and give outfits that show skin the keywords Advanced Nudity Detection, SexLab Aroused, TNG and SOS go by."""
+__version__ = "0.4.0"
