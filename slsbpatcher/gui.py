@@ -471,8 +471,9 @@ class App:
                 ("Scenes", "Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that "
                            "have no conversion yet."),
                 ("Armor keywords", "Measures how much skin outfits show and gives the ones nobody tagged the keywords that "
-                                   "Advanced Nudity Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim go "
-                                   "by, and any item the ones you pick by hand. Keyword Item Distributor gives them out."),
+                                   "Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing "
+                                   "and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, and any item the "
+                                   "ones you pick by hand. Keyword Item Distributor gives them out."),
                 ("Built on", "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch "
                              "rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."),
                 ("This installation", f"{install.describe() or 'Not installed in an MO2 instance.'}\n"

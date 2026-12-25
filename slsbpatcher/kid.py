@@ -1,6 +1,6 @@
 """What Keyword Item Distributor (KID) will do to the armors of a load order, worked out offline.
 
-Reads every *_KID.ini and applies the lines for armors the way KID does, so the armor page knows
+Reads the *_KID.ini files and applies the lines for armors the way KID does, so the armor page knows
 which keywords an item already gets. Only the keywords asked for, and the ones their filters
 depend on, are worked out.
 """
@@ -197,13 +197,15 @@ class Distribution:
 
     def _matches(self, line: Line) -> set[int]:
         found = self._all
-        exact, partial = set(), set()
-        has_exact = has_partial = False
+        exact, partial, together = set(), set(), set()
+        has_exact = has_partial = has_together = False
         for term in line.filters:
-            if "+" in term:
-                for part in term.split("+"):
-                    if part.strip():
-                        found = found & self._term(part.strip())
+            if "+" in term:  # all of these; of several such groups one is enough
+                group = self._all
+                for part in filter(None, map(str.strip, term.split("+"))):
+                    group = group - self._term(part[1:].strip()) if part.startswith("-") else group & self._term(part)
+                together |= group
+                has_together = True
             elif term.startswith("-"):
                 found = found - self._term(term[1:].strip())
             elif term.startswith("*"):
@@ -212,6 +214,8 @@ class Distribution:
             else:
                 exact |= self._exact(term)
                 has_exact = True
+        if has_together:
+            found = found & together
         if has_exact:
             found = found & exact
         if has_partial:

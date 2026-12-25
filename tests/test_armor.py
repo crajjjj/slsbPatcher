@@ -50,6 +50,8 @@ STRAP = cloth(lambda x, y, z: (z > 82) & (z < 84))
 SKIRT = POSITIONS * np.array((1.8, 2.2, 1), np.float32), EVERYTHING[1]  # stands off the figure all around
 SQUARE = np.array([(-12, -12, 0), (12, -12, 0), (12, 12, 0), (-12, 12, 0)], np.float32), np.array([(0, 1, 2), (0, 2, 3)])
 BRIEFS = SQUARE[0] + np.array((0, 0, 58), np.float32), SQUARE[1]  # closes the skirt from below
+SHORT = SKIRT[0], cloth(lambda x, y, z: z > 54)[1]                 # a dress with a skirt above the knee
+LOW_CUT = cloth(lambda x, y, z: (y > 0) & (z > 89) & (z < 104) & (abs(x) > 3))
 
 
 def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
@@ -271,6 +273,51 @@ def make_full_order(data: Path) -> None:
     put(data, "SKSE/Plugins/TheNewGentleman2.ini", "[ArmorStatus]\n0x906~Wardrobe.esp = 0\n[RevealingMod]\nOther.esp = true\n")
 
 
+CAEKD_ESP = "CAEKD - Clothing & Armor Exposure Keyword Distribution.esp"
+ORF_ESP = "Outfit Recognition Framework.esp"
+PARTS = ("Nipples", "Navel", "Waist", "Genitals")
+
+
+def dll(*version) -> bytes:
+    """As much of a DLL as it takes to tell its version."""
+    return b"MZ" + bytes(40) + struct.pack("<4I", 0xFEEF04BD, 0x10000, version[0] << 16 | version[1], version[2] << 16) + bytes(40)
+
+
+def make_words_order(data: Path) -> None:
+    """A load order with KID 5, CAEKD, ORF and TNG."""
+    put(data, armor.KID_DLL, dll(5, 0, 1))
+    put(data, armor.BODY, make_nif([SKIN]))
+    put(data, "Skyrim.esm", make_plugin([], kywd(0x800, ["ArmorCuirass"])))
+    put(data, CAEKD_ESP, make_plugin(["Skyrim.esm"], kywd(0x01000800, [
+        word + part + sex for word in ("Exposed", "Covered", "UWExposed") for part in PARTS for sex in ("", "M")])))
+    put(data, ORF_ESP, make_plugin(["Skyrim.esm"], kywd(0x01000800, [
+        "ORF_Revealing", "ORF_NearlyNaked", "ORF_Cleavage", "ORF_ShortSkirt", "ORF_Black", "ORF_Ignore"])))
+    put(data, "TheNewGentleman.esp", make_plugin(["Skyrim.esm"], kywd(0x01000FFE, [
+        "TNG_Covering", "TNG_Revealing", "TNG_RevealingOnlyWomen", "TNG_RevealingOnlyMen"])))
+    meshes = {"robe": outfit(EVERYTHING), "gown": outfit(SKIRT), "dress": outfit(SHORT), "bikini": outfit(LOW_CUT, FRONT),
+              "bra": outfit(CHEST), "bottom": outfit(FRONT), "tunic": outfit(FRONT, CHEST), "top": outfit(LOW_CUT)}
+    for name, content in meshes.items():
+        put(data, f"meshes/z/{name}_1.nif", content)
+    # Masters: Skyrim.esm 00, CAEKD 01, ORF 02, its own records 03.
+    addons = {name: 0x03000800 + i for i, name in enumerate(meshes)}
+    clothes, piece = {"keywords": [0x800]}, {"slots": (56,)}
+    items = [("Robe", "robe", clothes), ("Gown", "gown", clothes), ("Mini", "dress", clothes), ("Bikini", "bikini", clothes),
+             ("Leotard", "robe", {}), ("Odd Bikini", "bikini", {}), ("Bra", "bra", piece), ("Panties", "bottom", piece),
+             ("Nipple Piercings", "bra", piece), ("Chastity Bra", "bra", piece),
+             ("Marked Bikini", "bikini", {"keywords": [0x800, 0x01000800]}),
+             ("Black Bikini", "bikini", {"keywords": [0x800, 0x02000804]}),
+             ("Told Bikini", "bikini", {"keywords": [0x800, 0x02000802]}), ("Named Bikini", "bikini", clothes),
+             ("Kilt, revealing", "gown", clothes)]
+    records = [arma(addons[name], rf"z\{name}_1.nif", man=rf"z\{name}_1.nif") for name in meshes]
+    records += [armo(0x03000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
+    put(data, "Wardrobe.esp", make_plugin(["Skyrim.esm", CAEKD_ESP, ORF_ESP], records))
+    put(data, "KeywordItemDistributor/Words_KID.ini", "Keyword = ORF_Revealing|Armor|Named Bikini\n"
+                                                      "Keyword = ORF_ShortSkirt|Armor|*Mini\n"
+                                                      "Keyword = ORF_Revealing|Armor|*Revealing\n")
+    put(data, "Words_KID.ini", "Keyword = ORF_Revealing|Armor|Robe\n")  # the same file, for KID 4
+    put(data, "Old_KID.ini", "Keyword = ORF_Revealing|Armor|Robe\n")
+
+
 # ------------------------------------------------------------------------------ tests
 
 class ReaderTests(unittest.TestCase):
@@ -484,6 +531,20 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.keywords(chest=0, groin=0),
                          (["AND_ArmorTop_NoCover", "AND_ArmorBottom_NoCover", "AND_AssCurtain"], ["EroticArmor"]))
 
+    def test_outfit_words(self):
+        def words(women="covered", **covered):
+            shares = dict.fromkeys(coverage.REGIONS, 1.0) | covered
+            return [name.removeprefix("ORF_") for name in armor.orf_keywords(armor.Outfit(
+                plugins.Armor((0x800, "a.esp"), "A.esp", "A.esp", slots=frozenset({armor.BODY_SLOT})), "", [], women=women,
+                measured=coverage.Measured(shares, shares, True)))]
+        self.assertEqual((words(), words(belly=0, waist=0, back=0)), ([], []))
+        self.assertEqual((words(chest=0), words(groin=0), words(butt=0)), (["Revealing"],) * 3)
+        self.assertEqual(words(chest=0, groin=0), ["Revealing", "NearlyNaked"])
+        self.assertEqual(words(butt=0, belly=0, thighs=0), ["Revealing", "NearlyNaked"])
+        self.assertEqual((words(cleavage=0), words(cleavage=0, chest=0)), (["Cleavage"], ["Revealing"]))
+        self.assertEqual((words(thighs=0), words("skirt", thighs=0), words("tight", thighs=0)), ([], ["ShortSkirt"], ["ShortSkirt"]))
+        self.assertEqual((words("skirt"), words("skirt", thighs=0, butt=0)), ([], ["Revealing"]))
+
     def test_every_partly_bare_outfit_names_both_halves(self):
         """An AND keyword takes the item off "covers everything", so one half alone would bare the other."""
         for bits in range(1, 2 ** len(coverage.REGIONS)):
@@ -648,7 +709,7 @@ class ArmorRunTests(LoadOrderTests):
         (data / "Outfits.esp").write_bytes(make_plugin(["Skyrim.esm"], [arma(0x01000801, r"x\y.nif"),
                                                                         armo(0x01000800, "Dress", 0x01000801)]))
         outcome = armor.execute(armor.Options([data], Path(self.tmp.name, "never")))
-        self.assertIn("none of Advanced Nudity Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim is in",
+        self.assertIn("Clothing and Armor Exposure and Outfit Recognition Framework is in the load order: there are no",
                       " ".join(outcome.problems))
         self.assertIsNone(outcome.out)
 
@@ -758,6 +819,78 @@ class ArmorRunTests(LoadOrderTests):
         self.assertEqual((saved[-1]["armor_keywords_off"], saved[-1]["armor_skip_outfits"], saved[-1]["page"]), ([], [], "scenes"))
 
 
+class WordsOrderTests(LoadOrderTests):
+    """KID 5, the exposure keywords (CAEKD) and the words of Outfit Recognition Framework."""
+    PLUGINS = f"*{CAEKD_ESP}\n*{ORF_ESP}\n*TheNewGentleman.esp\n*Wardrobe.esp\n"
+    MAKE = staticmethod(make_words_order)
+
+    def decided(self, family="", **more):
+        outcome = armor.execute(self.options(dry_run=True, **more), self.found)
+        return {d.outfit.name: words for d in outcome.decisions
+                if (words := [k for k in d.keywords if not family or armor._family(k) == family])}
+
+    def test_exposure(self):
+        bare = ["ExposedNavel", "ExposedWaist"]
+        self.assertEqual(self.decided(armor.CAEKD), {
+            "Bikini": bare, "Black Bikini": bare, "Told Bikini": bare, "Named Bikini": bare,  # not the Marked Bikini
+            "Odd Bikini": ["CoveredNipples", *bare, "CoveredGenitals"],  # nothing marks these two as clothes
+            "Leotard": [f"Covered{part}" for part in PARTS],
+            "Bra": ["CoveredNipples"], "Panties": ["CoveredGenitals"]})  # and nothing for piercings and restraints
+        outfit = {o.name: o for o in self.found.all()}
+        self.assertEqual(armor.shows(outfit["Mini"]), "covers chest, groin and butt, not thighs; open from below")
+        self.assertEqual(armor.shows(outfit["Panties"]), "a separate piece, covers groin")
+        self.assertIn("ExposedNavelM", self.found.offered(armor.CAEKD))
+        got = self.decided(armor.CAEKD, by_hand={"0x907~wardrobe.esp": {"ExposedGenitals": True}})
+        self.assertEqual(got["Panties"], ["ExposedGenitals"])
+
+    def test_outfit_words(self):
+        low = ["ORF_Revealing", "ORF_Cleavage"]
+        self.assertEqual(self.decided(armor.ORF), {
+            "Mini": ["ORF_ShortSkirt"],  # KID may not get as far as the line that goes by a piece of text
+            "Bikini": low, "Odd Bikini": low, "Marked Bikini": low, "Black Bikini": low})  # not the two somebody described
+        self.assertEqual(self.found.kid_files, 1)
+        summary = "\n".join(armor.execute(self.options(dry_run=True), self.found).summary)
+        self.assertIn(f"{armor.ORF}: 2 outfits tagged already", summary)
+
+    def test_a_skirt_open_from_below_is_not_revealing_to_orf(self):
+        outcome = armor.execute(self.options("below"), self.found)
+        written = (outcome.out / self.found.kid_path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(self.decided(armor.TNG)["Gown"], ["TNG_Revealing"])
+        skirts = {"0x901~Wardrobe.esp", "0x902~Wardrobe.esp"}  # the kilt is called revealing by its name already
+        [line] = [line for line in written if line.startswith(f"Keyword = {armor.OPEN_BELOW}|Armor|")]
+        self.assertEqual(set(line.split("|")[2].split(",")), skirts)
+        self.assertIn(f"ExclusiveGroup = {armor.OPEN_BELOW}|{armor.OPEN_BELOW},ORF_Revealing", written)
+        self.assertNotIn(armor.OPEN_BELOW, " ".join(k for d in outcome.decisions for k in d.keywords))
+        # Somebody who calls the skirt revealing is right.
+        options = self.options(by_hand={"0x901~wardrobe.esp": {"ORF_Revealing": True}})
+        decisions = [d for d in armor.execute(options, self.found).decisions if armor.only_from_below(d)]
+        self.assertEqual([d.outfit.name for d in decisions], ["Mini"])
+
+    def test_the_place_kid_reads(self):
+        self.assertEqual((self.found.files.kid_version, self.found.kid_path), ((5, 0, 1), f"{armor.KID_FOLDER}/{armor.KID_FILE}"))
+        [problem] = [p for p in self.found.problems if "KID" in p]
+        self.assertIn("KID 5.0.1 only reads files in Data/KeywordItemDistributor, and 1 KID file of other mods is in", problem)
+        self.assertIn("missing: Old_KID.ini. Update those mods", problem)
+        # The same load order with the KID before: the file goes where that one looks, and moves along with an update.
+        out = self.options("moves")
+        with mock.patch.object(armor, "_version", lambda _dll: (4, 1, 0)):
+            older = armor.scan([self.data])
+        self.assertEqual((older.kid_path, sorted(older.files.kid), older.files.kid_unread),
+                         (armor.KID_FILE, ["old_kid.ini", "words_kid.ini"], []))
+        armor.execute(out, older)
+        self.assertTrue((out.out / armor.KID_FILE).is_file())
+        armor.execute(out, self.found)
+        self.assertFalse((out.out / armor.KID_FILE).exists())
+        self.assertTrue((out.out / armor.KID_FOLDER / armor.KID_FILE).is_file())
+
+    def test_several_groups_of_filters(self):
+        records = plugins.load([self.data / name for name in ("Skyrim.esm", CAEKD_ESP, ORF_ESP, "Wardrobe.esp")])
+        path = Path(self.tmp.name, "groups_KID.ini")
+        path.write_text("Keyword = X|Armor|ArmorCuirass+*Marked,ArmorCuirass+*Black,*Bra+-*Chastity\n", encoding="utf-8")
+        given = kid.Distribution(records, kid.read_lines(path, records), lambda keyword: True)
+        self.assertEqual({given.armors[i].name for i in given.holders["x"]}, {"Marked Bikini", "Black Bikini", "Bra"})
+
+
 class FullOrderTests(LoadOrderTests):
     """All four mods: heels, bras and thongs, what TNG and SOS go by, and keywords picked by hand."""
     PLUGINS = f"*{SOS_ESM}\n*AND.esp\n*SLA.esp\n*TheNewGentleman.esp\n*Copies.esp\n*Wardrobe.esp\n"
@@ -798,12 +931,14 @@ class FullOrderTests(LoadOrderTests):
     def test_the_file_names_the_mods_own_keywords(self):
         """KID takes the last keyword of a name, here the armor mod's copy."""
         outcome = armor.execute(self.options("refs"), self.found)
-        written = (outcome.out / armor.KID_FILE).read_text(encoding="utf-8")
+        path = outcome.out / armor.KID_FOLDER / armor.KID_FILE  # KID does not say its version, and there are no files to go by
+        written = path.read_text(encoding="utf-8")
+        self.assertNotIn(armor.OPEN_BELOW, written)  # only ORF needs that
         self.assertIn("Keyword = 0xFFF~TheNewGentleman.esp|Armor|", written)
         self.assertIn(f"Keyword = 0x12DB~{SOS_ESM}|Armor|", written)
         self.assertIn("Keyword = TNG_Covering|Armor|", written)
         records = plugins.load([self.data / name for name in self.found.files.order])
-        given = kid.Distribution(records, kid.read_lines(outcome.out / armor.KID_FILE, records), lambda keyword: True)
+        given = kid.Distribution(records, kid.read_lines(path, records), lambda keyword: True)
         got = {given.armors[i].name: set(keywords) for i, keywords in given.added.items()}
         self.assertEqual({name: got[name] for name in got if name != "Copied Dress"},
                          {d.outfit.name: {k.lower() for k in d.keywords} for d in outcome.decisions if d.outfit.name != "Copied Dress"})
@@ -875,7 +1010,7 @@ class FullOrderTests(LoadOrderTests):
                 wait(lambda: page.outcome)
                 self.assertEqual(page.outfits_tree.set("0x90e~wardrobe.esp", "status"), "Elegant  (set by hand)")
                 self.assertEqual(list(labels(page.keyword_menu(page.outfit(key)))),
-                                 [*armor.FAMILIES, "All keywords...", "Back to what was measured"])
+                                 [*armor.FAMILIES[:4], "All keywords...", "Back to what was measured"])
                 clothes = submenu(armor.SLA)
                 clothes.invoke(labels(clothes)["SLA_ThongT"])
                 wait(lambda: page.by_hand.get(key) == {"SLA_ThongT": True})
@@ -914,6 +1049,7 @@ class FullOrderTests(LoadOrderTests):
                 options = gui.OptionsDialog(app)
                 self.assertEqual(options.keywords.tree.set("SLA_KillerHeels", "items"), "2 items")
                 self.assertEqual(options.keywords.tree.set("AND_Underwear", "items"), "0 items")
+                self.assertEqual(options.keywords.tree.set(armor.ORF, "items"), "not installed")
                 options.keywords.toggle(armor.TNG)
                 options.keywords.toggle("SLA_KillerHeels")
                 self.assertEqual(options.keywords.tree.set(armor.SLA, "when"), "5 of 6 keywords given out")

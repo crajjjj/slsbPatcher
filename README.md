@@ -7,8 +7,9 @@ Two tools in one window, both of which read your whole load order and fill in wh
 * **Scenes** keeps your SexLab P+ scene registries in step with your SLAL animation packs and your
   SLATE action logs.
 * **[Armor keywords](#armor-keywords)** measures how much skin each outfit shows and gives the ones
-  nobody tagged the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman and
-  Schlongs of Skyrim go by. You can also pick the keywords of any item yourself.
+  nobody tagged the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman,
+  Schlongs of Skyrim, CAEKD and Outfit Recognition Framework go by. You can also pick the keywords of
+  any item yourself.
 
 Everything goes into one output folder, a mod of its own (installed in MO2, slsbPatcher makes it
 for you). Your packs and your other mods are never changed.
@@ -31,8 +32,9 @@ SexLab P+ does not read SLAL packs or SLATE action logs. It reads scene registri
   command line) and `scene_builder_cli.exe`; nothing else is needed (no FNIS for Modders, no
   hkxconv, no base game copy, no Python).
 * Pandora or Nemesis, run after any slsbPatcher run that converted a pack.
-* For the armor keywords: Keyword Item Distributor (KID), and any of Advanced Nudity
-  Detection, SexLab Aroused, The New Gentleman and Schlongs of Skyrim. That page needs neither
+* For the armor keywords: Keyword Item Distributor (KID), version 4 or 5, and any of Advanced
+  Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing and Armor
+  Exposure Keyword Distribution (CAEKD) and Outfit Recognition Framework. That page needs neither
   SexLab P+ nor SLAL packs.
 
 ## Install
@@ -160,7 +162,9 @@ the game's Data folder. Clear the field to follow MO2 again.
 Advanced Nudity Detection (AND), SexLab Aroused (SLA), The New Gentleman (TNG) and Schlongs of
 Skyrim (SOS) cannot see what an outfit looks like. They go by keywords on the item, and an outfit
 without any counts as covering everything. Most lists have keywords for the well-known armors and
-nothing for the rest, so a character in an untagged bikini counts as fully dressed.
+nothing for the rest, so a character in an untagged bikini counts as fully dressed. The same goes for
+mods that read CAEKD's keywords, such as those that hide piercings under clothes, and for Outfit
+Recognition Framework (ORF), whose people remark on what you wear.
 
 The **Armor keywords** page finds those outfits. It puts every female outfit of your load order on
 the female body you have installed, measures how much of the chest, groin and butt its mesh covers,
@@ -168,9 +172,15 @@ and writes one KID file, `slsbPatcher_Armor_KID.ini`, into the output mod. KID g
 keywords at every game start: there is no plugin, nothing goes into your save, and unticking the
 output mod undoes it.
 
+KID 5 reads its files only from `Data\KeywordItemDistributor`, KID 4 only from the Data folder
+itself. slsbPatcher looks at the version you have installed, writes its file where that one reads, and
+tells you if other mods have theirs in the wrong place. **Run it again after you update KID from 4 to
+5.**
+
 * **Only gaps are filled.** An outfit that has any AND keyword, on the item itself or from an
-  installed KID file, gets no others from AND; the same for the other three mods. What you or a mod
-  author tagged stays as it is.
+  installed KID file, gets no others from AND; the same for the other mods. What you or a mod
+  author tagged stays as it is. (For ORF only its words for how much an outfit shows count. One that
+  is just tagged with its color still gets them.)
 * **Items that get keywords** (the upper list) shows what was measured and which keywords each item
   gets. **Their plugins** (the lower list) leaves a whole mod alone with one tick. To see why an
   outfit is not listed, type its name into the search box: it then shows up in grey, with the reason.
@@ -231,9 +241,29 @@ skirts with room behind the cloth get the keyword, so that nothing sticks out wh
 Where there is too little room the preview says so, and you can still
 [give the keyword by hand](#keywords-by-hand).
 
+For CAEKD and ORF:
+
+| What | Keyword |
+|---|---|
+| a body outfit leaves the chest, belly, waist or groin bare | `ExposedNipples`, `ExposedNavel`, `ExposedWaist`, `ExposedGenitals` |
+| a separate piece covers them (not restraints, not piercings) | `CoveredNipples`, `CoveredNavel`, `CoveredWaist`, `CoveredGenitals` |
+| chest, groin or butt is bare | `ORF_Revealing` |
+| chest and groin are bare, or butt, belly and thighs | `ORF_NearlyNaked`, beside `ORF_Revealing` |
+| the chest is covered, but not between the breasts | `ORF_Cleavage` |
+| a skirt that leaves the thighs bare | `ORF_ShortSkirt` |
+
+Mods that read CAEKD's keywords take everything marked as a cuirass or as clothes for covering, so
+such an outfit only has to say what it exposes. One without `ArmorCuirass`, `ClothingBody` or
+`ClothingUnderwear` gets the `Covered` keywords too. CAEKD's keywords for men (`ExposedNavelM` and so
+on) are not measured; you can give them by hand.
+
+ORF counts every keyword with *Revealing* in its name, and so also TNG's keywords for skirts that are
+only open from below. For those outfits the file holds a keyword of its own, `slsbPatcher_OpenFromBelow`,
+which keeps `ORF_Revealing` away from them.
+
 ### Keywords by hand
 
-Right-click an item and open **Keywords**: every keyword of the four mods is there with a tick, on
+Right-click an item and open **Keywords**: every keyword of these mods is there with a tick, on
 for what the item has or gets. Tick one to give it, untick one to keep it off. **All keywords...**
 opens a list with a search box that looks through every keyword in your load order, whichever mod it
 belongs to. The **Keywords** button of the Preview tab opens the same menu.
@@ -254,13 +284,14 @@ belongs to. The **Keywords** button of the Preview tab opens the same menu.
 
 * The mesh is what counts. Lace, and holes that are only painted into a texture, count as cloth;
   cloth the game draws half transparent does not count.
-* Keywords about style (`SLA_ArmorPretty`, `SLA_ArmorIllegal` and so on) cannot be measured. Give
-  them [by hand](#keywords-by-hand).
+* Keywords about style, color, material or kind (`SLA_ArmorPretty`, `ORF_Black`, `ORF_Dress` and so
+  on) cannot be measured. Give them [by hand](#keywords-by-hand).
 * AND adds up the keywords of everything worn. If you turn off single AND keywords, an outfit that
   gets one for the bottom but none for the top counts as topless.
 * Items named for a child or a teenager are never tagged, not by hand either.
 * Of what men wear only the groin is measured, for TNG and SOS. A keyword sits on the item, so a man
-  wearing an item tagged for AND or SLA has that keyword too.
+  wearing an item tagged for AND, SLA or ORF has that keyword too. If your women's robes are
+  minidresses and your character is a man, turn off `ORF_ShortSkirt`: people would remark on his.
 * TNG's own ini files, and what you chose for an outfit in TNG's menu, are read and respected. Once
   an outfit has its keyword from slsbPatcher, TNG no longer looks at its menu for it: change it here,
   or run slsbPatcher again after you changed it there.
@@ -469,7 +500,7 @@ With `--armor`, which writes [armor keywords](#armor-keywords) instead of patchi
 | Option | |
 |---|---|
 | `--armor` | measure the outfits and write `slsbPatcher_Armor_KID.ini` |
-| `--without KEYWORD` | do not give out this keyword, or any of `AND`, `SLA`, `TNG` or `SOS`; repeatable |
+| `--without KEYWORD` | do not give out this keyword, or any of `AND`, `SLA`, `TNG`, `SOS`, `CAEKD` or `ORF`; repeatable |
 | `--give ID=KEYWORD` | give this item a keyword whatever was measured; several with commas (`0x800~Plugin.esp=EroticArmor,SLA_MiniSkirt`); repeatable |
 | `--withhold ID=KEYWORD` | do not give this item a keyword it would get; written like `--give`; repeatable |
 | `--skip-armor ID` | leave this item alone, named as the report does (`0x800~Plugin.esp`); repeatable |

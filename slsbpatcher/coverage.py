@@ -19,7 +19,7 @@ import numpy as np
 
 from .nif import Nif, NifError, Shape
 
-REGIONS = ("chest", "breasts", "belly", "back", "groin", "butt", "thighs")
+REGIONS = ("chest", "cleavage", "breasts", "belly", "waist", "back", "groin", "butt", "thighs")
 POINTS = 40         # per region
 REACH = 25.0        # how far from the skin cloth still counts (a skirt), in game units
 SKIN_NEAR = 3.0     # an outfit's own skin this close to a point of the body is that point's skin
@@ -124,6 +124,9 @@ class Body:
         if not len(points):
             raise NifError(f"the body mesh has no {name} where a female body has it")
         ahead = np.array([0.0, -1.0 if name in ("butt", "back") else 1.0, 0.0])
+        if name == "waist":  # goes all around: ahead is away from the spine
+            ahead = positions[points] * (1, 1, 0)
+            ahead = ahead / np.maximum(np.linalg.norm(ahead, axis=1, keepdims=True), 1e-6)
         origins, directions = [], []
         for straight in (0.0, 0.5, 1.0):  # along the skin's normal, straight ahead, and between
             way = (1 - straight) * normals[points] + straight * ahead
@@ -151,13 +154,16 @@ def _regions(body, shapes, tips) -> dict[str, np.ndarray]:
     side = np.abs(x)
     from_tip = np.min([np.linalg.norm(p - tip, axis=1) for tip in tips], axis=0)
     inner = next((s for s in shapes if "vagina" in s.name.lower()), None)
+    across, high = np.mean([abs(tip[0]) for tip in tips]), np.mean([tip[2] for tip in tips])
     middle = side < 1.0
     # Without a separate shape for it, the groin starts where the torso ends between the legs.
     low = inner.positions[:, 2].mean() - 1 if inner is not None else z[middle & (z > 55)].min() + 0.5
     masks = {
         "chest": from_tip < 1.0,
+        "cleavage": (side < across - 1.5) & (z > high - 1) & (z < high + 6) & (n[:, 1] > 0.1),
         "breasts": (from_tip > 1.5) & (from_tip < 4.5) & (n[:, 1] > 0.2),
         "belly": (n[:, 1] > 0.5) & (z > 78) & (z < 88) & (side < 4),
+        "waist": (side < 12) & (z > 74) & (z < 84),  # all around; the arms hang further out
         "back": (n[:, 1] < -0.5) & (z > 84) & (z < 100) & (side < 7),
         "groin": (side < 1.3) & (z > low) & (z < low + 5.5) & (n[:, 1] > 0.1) & (y > 0),
         "butt": (n[:, 1] < -0.5) & (z > 64) & (z < 75) & (side > 2.5) & (side < 8),

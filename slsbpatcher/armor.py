@@ -1,6 +1,7 @@
 """The armor page: gives outfits that show skin their Advanced Nudity Detection (AND), SexLab
-Aroused (SLA), The New Gentleman (TNG) and Schlongs of Skyrim (SOS) keywords, by measuring their
-meshes, and any item the keywords somebody picks for it by hand.
+Aroused (SLA), The New Gentleman (TNG), Schlongs of Skyrim (SOS), Clothing and Armor Exposure
+(CAEKD) and Outfit Recognition Framework (ORF) keywords, by measuring their meshes, and any item the
+keywords somebody picks for it by hand.
 
 These mods go by keywords on the item, and an outfit without any counts as covering everything.
 `scan()` finds what women wear in the load order, works out which keywords each item has already
@@ -14,6 +15,7 @@ import json
 import logging
 import os
 import re
+import struct
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -29,6 +31,7 @@ log = logging.getLogger("slsbpatcher")
 
 KID_FILE = "slsbPatcher_Armor_KID.ini"
 KID_DLL = "SKSE/Plugins/po3_KeywordItemDistributor.dll"
+KID_FOLDER = "KeywordItemDistributor"  # the only place KID 5 reads; KID 4 reads only the Data folder itself
 BODY = "meshes/actors/character/character assets/femalebody_1.nif"
 BODY_SLOT, FEET_SLOT, GENITAL_SLOT = 32, 37, coverage.GENITAL_SLOT
 BASE_PLUGINS = ("skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm")
@@ -42,11 +45,15 @@ MINOR = re.compile(r"[Cc]hild|CHILD|[Tt]eenage|TEENAGE|(?<![A-Za-z])[Tt]eens?(?!
 # Restraints: by their keywords, or, as an unlocked one has none, by what they are called and made of.
 DEVICE_KEYWORDS = ("zad_", "zbf")
 DEVICE = re.compile(r"chastity|harness|shackle|restraint|devious|zadx?_|zaz", re.IGNORECASE)
+# Piercings must not say that they cover what they are worn on: that would hide them.
+JEWELRY = re.compile(r"pierc|jewel", re.IGNORECASE)
 AND, SLA, TNG, SOS = "Advanced Nudity Detection", "SexLab Aroused", "The New Gentleman", "Schlongs of Skyrim"
-FAMILIES = (AND, SLA, TNG, SOS)
+CAEKD, ORF = "Clothing and Armor Exposure", "Outfit Recognition Framework"
+FAMILIES = (AND, SLA, TNG, SOS, CAEKD, ORF)
 # The plugins a family's keywords belong to. Armor mods ship copies of some, so that they work with
 # and without the mod itself; a copy has the same EditorID but is another record.
-HOME = {AND: "advanced nudity detection.es", SLA: "sexlabaroused.es", TNG: "thenewgentleman.es", SOS: "schlongs of skyrim"}
+HOME = {AND: "advanced nudity detection.es", SLA: "sexlabaroused.es", TNG: "thenewgentleman.es", SOS: "schlongs of skyrim",
+        CAEKD: "caekd", ORF: "outfit recognition framework.es"}
 # What the measurement gives out, and when. Each can be turned off in the options.
 MEASURED = {
     AND: (("AND_EffectivelyNaked", "chest, groin and butt are bare"),
@@ -70,7 +77,28 @@ MEASURED = {
           ("TNG_RevealingOnlyMen", "the same on men, but not on women"),
           ("TNG_Covering", "a separate piece that covers the groin under such an outfit")),
     SOS: (("SOS_Revealing", "the groin is bare"),),
+    CAEKD: (("ExposedNipples", "the chest is bare"),
+            ("ExposedNavel", "the belly is bare"),
+            ("ExposedWaist", "the waist is bare all around"),
+            ("ExposedGenitals", "the groin is bare"),
+            ("CoveredNipples", "a separate piece that covers the chest"),
+            ("CoveredNavel", "a separate piece that covers the belly"),
+            ("CoveredWaist", "a separate piece that covers the waist"),
+            ("CoveredGenitals", "a separate piece that covers the groin")),
+    ORF: (("ORF_Revealing", "chest, groin or butt is bare"),
+          ("ORF_NearlyNaked", "chest and groin are bare, or butt, belly and thighs"),
+          ("ORF_Cleavage", "covers the chest, but not between the breasts"),
+          ("ORF_ShortSkirt", "a skirt that leaves the thighs bare")),
 }
+# CAEKD's word for a region. Its men's keywords (ExposedNavelM) are not measured, only given by hand.
+EXPOSURE = {"chest": "Nipples", "belly": "Navel", "waist": "Waist", "groin": "Genitals"}
+_EXPOSURE = re.compile(r"(uw)?(exposed|covered)(nipples|navel|genitals|waist)m?")
+# What marks an item as clothes to the mods that read CAEKD: without Exposed keywords it covers everything.
+CLOTHES = frozenset(("armorcuirass", "clothingbody", "clothingunderwear"))
+# ORF's words about how much an outfit shows. The rest is about color, material and kind.
+_CUT = frozenset(("orf_revealing", "orf_nearlynaked", "orf_cleavage", "orf_shortskirt", "orf_ignore"))
+# Ours, for skirts that only open from below: keeps ORF from calling them revealing (see kid_file).
+OPEN_BELOW = "slsbPatcher_OpenFromBelow"
 TNG_KEYWORDS = (*tng.STATUS, "TNG_Underwear")
 SOS_KEYWORDS = ("SOS_Revealing", "SOS_Concealing", "SOS_Underwear")
 _TNG = frozenset(name.lower() for name in (*TNG_KEYWORDS, "TNG_Ignored"))
@@ -78,12 +106,13 @@ _SOS = frozenset(name.lower() for name in (*SOS_KEYWORDS, "SOS_Genitals"))
 # Of these an item has one: a keyword picked by hand takes the place of the measured one.
 ONE_OF = (frozenset(name.lower() for name in tng.STATUS),
           frozenset(("eroticarmor", "sla_armorhalfnaked", "sla_armorhalfnakedbikini")),
-          frozenset(("sos_revealing", "sos_concealing")))
+          frozenset(("sos_revealing", "sos_concealing")),
+          *(frozenset((f"exposed{part}".lower(), f"covered{part}".lower())) for part in EXPOSURE.values()))
 HEELS = frozenset(("sla_killerheels", "sla_bootsheels"))
 HEEL = 3.5          # shoes that lift the wearer this much are high heels; trainers do up to about 1
 NARROW = 0.1        # a thong covers less of the butt than this; small panties cover little more
 CUPS = 0.75         # a bra covers this much of the breasts; a strap across them does not
-CACHE_VERSION, CACHE_SIZE = 3, 40000
+CACHE_VERSION, CACHE_SIZE = 4, 40000
 # What an outfit does with the groin (coverage.groin), in words.
 GROIN = {"bare": "bare", "covered": "covered", "skirt": "covered, but open from below",
          "tight": "covered, but open from below; male genitals would stick out in front"}
@@ -104,6 +133,7 @@ class Files:
         self._packed: dict[str, bsa.Archive] | None = None
         self.order: list[str] = []
         self._lock = threading.Lock()
+        new_place: dict[str, tuple[Path, str]] = {}
         layers = [layer for folder in inputs for layer in gamedata.layers_for_input(folder)]
         for layer in reversed(layers):
             entries = _entries(layer.root)
@@ -113,18 +143,23 @@ class Files:
             self.layers.append(layer)
             for name, entry in entries.items():
                 target = (self.plugins if name.endswith((".esp", ".esm", ".esl")) else
-                          self.archives if name.endswith(".bsa") else
-                          self.kid if name.endswith(".ini") and "_kid" in name else None)
-                # Under MO2 the game's Data folder shows an enabled output's own KID file too.
-                if target is not None and name != KID_FILE.lower():
+                          self.archives if name.endswith(".bsa") else self.kid if _is_kid(name) else None)
+                if target is not None:
                     target.setdefault(name, (Path(entry.path), layer.name))
+            if KID_FOLDER.lower() in entries:
+                for name, entry in _entries(Path(entries[KID_FOLDER.lower()].path)).items():
+                    if _is_kid(name):
+                        new_place.setdefault(name, (Path(entry.path), layer.name))
             if "meshes" in entries:
                 for name in _entries(Path(entries["meshes"].path)):
                     self._meshes.setdefault(name, []).append(layer)
         self.order = _load_order(inputs, set(self.plugins), self.layers)
-
-    def has(self, rel: str) -> bool:
-        return any(_find(layer.root, rel) for layer in self.layers)
+        dll = next((path for layer in self.layers if (path := _find(layer.root, KID_DLL))), None)
+        self.kid_installed, self.kid_version = bool(dll), _version(dll) if dll else ()
+        # One place only: KID 5 warns about files in the old one, but no longer once the new one holds any.
+        new = self.kid_version >= (5,) if self.kid_version else not self.kid
+        self.kid_folder, self.kid, other = (KID_FOLDER, new_place, self.kid) if new else ("", self.kid, new_place)
+        self.kid_unread = sorted(path.name for name, (path, _) in other.items() if name not in self.kid)
 
     def mesh(self, rel: str) -> tuple[Path | bsa.Archive, str] | None:
         """The winning copy of a mesh: a loose file, or the archive that holds it, and its mod."""
@@ -176,6 +211,21 @@ class Files:
                         continue
                     self._packed.update(dict.fromkeys(archive.files, archive))
             return self._packed
+
+
+def _is_kid(name: str) -> bool:
+    """Under MO2 the game's Data folder shows an enabled output's own KID file too: not that one."""
+    return name.endswith(".ini") and "_kid" in name and name != KID_FILE.lower()
+
+
+def _version(dll: Path) -> tuple[int, ...]:
+    """The file version of a DLL, or nothing if it does not say."""
+    try:
+        data = dll.read_bytes()
+        high, low = struct.unpack_from("<II", data, data.index(b"\xbd\x04\xef\xfe") + 8)
+    except (OSError, ValueError, struct.error):
+        return ()
+    return high >> 16, high & 0xFFFF, low >> 16
 
 
 def _entries(folder: Path) -> dict[str, os.DirEntry]:
@@ -234,10 +284,12 @@ class Outfit:
     meshes: list[str]                     # what a woman wears, Data-relative
     mens: list[str] = field(default_factory=list)       # what a man wears
     tags: dict[str, str] = field(default_factory=dict)  # keyword of a family it has already -> where from
+    concluded: set[str] = field(default_factory=set)    # those of `tags` a KID file gives for a word in a name or keyword
     measured: Measured | None = None
     note: str = ""                        # why it was not measured
     minor: bool = False                   # named for a child or teenager: gets nothing, whoever asks
     device: bool = False                  # a restraint
+    clothes: bool = True                  # has one of the CLOTHES keywords
     genital_slot: bool = False            # takes slot 52 itself, which hides the genitals
     piece: bool = False                   # a separate piece (panties, a bra) that belongs to an outfit
     women: str = ""                       # what it does with a woman's groin, one of GROIN; empty if not measured
@@ -263,7 +315,10 @@ class Outfit:
         return None if not self.measured else self.measured.cloth if self.loose else self.measured.covered
 
     def tagged(self, family: str) -> bool:
-        return any(_family(tag) == family for tag in self.tags)
+        """Whether that mod has been told about this item. ORF has only when it is about the cut, and
+        not by the conclusions its own KID file draws from the keywords of other mods."""
+        return any(_family(tag) == family and (family != ORF or tag.lower() in _CUT and tag not in self.concluded)
+                   for tag in self.tags)
 
     def has(self, *keywords: str) -> bool:
         return any(tag.lower() in keywords for tag in self.tags)
@@ -277,7 +332,16 @@ class Outfit:
         """The regions that show, of the ones that decide."""
         if not self.measured:
             return []
-        return [name for name in ("chest", "groin", "butt") if self.measured.covered[name] < BARE_BELOW]
+        return [name for name in ("chest", "groin", "butt") if self.open(name)]
+
+    def open(self, *regions: str) -> bool:
+        """Whether the outfit leaves all of these regions bare."""
+        return bool(self.measured) and all(self.measured.covered[region] < BARE_BELOW for region in regions)
+
+    @property
+    def short(self) -> bool:
+        """Covers what a skirt covers, and not the thighs."""
+        return self.open("thighs") and not self.open("groin") and not self.open("butt")
 
 
 @dataclass
@@ -293,6 +357,7 @@ class Scan:
     body: str = ""               # the mod the female body comes from
     kid_installed: bool = False
     kid_files: int = 0
+    kid_path: str = KID_FILE     # where the installed KID looks for the file this page writes
     plugins: int = 0
     problems: list[str] = field(default_factory=list)
     seconds: float = 0.0
@@ -319,7 +384,9 @@ def _family(keyword: str) -> str:
         return AND
     if keyword.startswith("sla_") or keyword == "eroticarmor":
         return SLA
-    return TNG if keyword in _TNG else SOS if keyword in _SOS else ""
+    if keyword.startswith("orf_"):
+        return ORF
+    return TNG if keyword in _TNG else SOS if keyword in _SOS else CAEKD if _EXPOSURE.fullmatch(keyword) else ""
 
 
 def scan(inputs: list[Path]) -> Scan:
@@ -328,9 +395,11 @@ def scan(inputs: list[Path]) -> Scan:
     files = Files(inputs)
     records = plugins.load([files.plugins[name][0] for name in files.order])
     found = Scan(list(inputs), [], {n.lower(): n for n in records.keywords.values() if n},
-                 kid_installed=files.has(KID_DLL), kid_files=len(files.kid), plugins=len(records.plugins),
-                 problems=list(records.problems), files=files)
+                 kid_installed=files.kid_installed, kid_files=len(files.kid), plugins=len(records.plugins),
+                 kid_path=f"{files.kid_folder}/{KID_FILE}".lstrip("/"), problems=list(records.problems), files=files)
     _keyword_records(found, records)
+    if files.kid_version and files.kid_unread:
+        found.problems.append(_unread(files))
     if not records.armors:
         found.problems.append("no plugin with armor in the load order: pick an MO2 profile or the game's Data folder")
         return found
@@ -342,7 +411,8 @@ def scan(inputs: list[Path]) -> Scan:
             lines += kid.read_lines(files.kid[name][0], records)
         except OSError as error:
             found.problems.append(f"{name}: {error}")
-    distribution = kid.Distribution(records, lines, lambda keyword: bool(_family(keyword)))
+    distribution = kid.Distribution(records, lines, lambda keyword: bool(_family(keyword)) or keyword in CLOTHES)
+    clothes = set().union(*(distribution.holders.get(keyword, ()) for keyword in CLOTHES))
     told = tng.read(files) if found.has(TNG) else tng.Told()
 
     worn = []
@@ -353,7 +423,8 @@ def scan(inputs: list[Path]) -> Scan:
         meshes = _meshes(addon.female for addon in addons)
         if not meshes:
             continue
-        outfit = Outfit(armor, files.plugins.get(armor.key[1], (None, ""))[1], meshes, _meshes(a.male for a in addons))
+        outfit = Outfit(armor, files.plugins.get(armor.key[1], (None, ""))[1], meshes, _meshes(a.male for a in addons),
+                        clothes=index in clothes)
         if MINOR.search(f"{armor.name}|{armor.editor_id}"):
             outfit.minor, outfit.note = True, "named for a child or teenager, never tagged"
         for key in armor.keywords:
@@ -362,8 +433,14 @@ def scan(inputs: list[Path]) -> Scan:
                 outfit.tags[keyword] = armor.winner
             outfit.device = outfit.device or keyword.lower().startswith(DEVICE_KEYWORDS)
         for keyword, line in distribution.added.get(index, {}).items():
+            concluded = all(term.startswith("*") for term in line.filters)
+            if concluded and keyword == "orf_shortskirt":
+                continue  # KID mostly gets to this one before the AND keywords it is concluded from
             if _family(keyword) and _counts(keyword, line.form):
-                outfit.tags.setdefault(found.keywords.get(keyword, keyword), line.file)
+                name = found.keywords.get(keyword, keyword)
+                if concluded and name not in outfit.tags:
+                    outfit.concluded.add(name)
+                outfit.tags.setdefault(name, line.file)
         outfit.device = outfit.device or bool(DEVICE.search("|".join((armor.name, armor.editor_id, *meshes))))
         outfit.genital_slot = GENITAL_SLOT in armor.slots.union(*(addon.slots for addon in addons))
         about = told.about(armor.key) if not outfit.loose else None
@@ -382,7 +459,8 @@ def scan(inputs: list[Path]) -> Scan:
         open_to = [o for o in found.outfits if o.measured and not o.genital_slot]
         meter.measure_men([o for o in open_to if found.has(TNG) and not o.tagged(TNG)
                            or found.has(SOS) and not o.tagged(SOS) and "groin" in o.bare()])
-        meter.measure_women([o for o in open_to if found.has(TNG) and not o.tagged(TNG) and "groin" not in o.bare()])
+        meter.measure_women([o for o in found.outfits if o.measured and "groin" not in o.bare() and (
+            found.has(TNG) and not o.tagged(TNG) and not o.genital_slot or found.has(ORF) and not o.tagged(ORF) and o.short)])
         found.open_groin = {o.armor.key[1] for o in found.outfits if "groin" in o.bare() and tng_keywords(o, found)
                             } if found.has(TNG) else set()
         # AND adds up everything worn. Once a bikini top says it leaves the bottom bare, the panties
@@ -394,6 +472,7 @@ def scan(inputs: list[Path]) -> Scan:
         meter.measure([o for o in loose if not o.note and o.armor.slots - AWAY and (
             o.armor.key[1] in gaps and not o.tagged(AND)
             or found.has(SLA) and not o.tagged(SLA) and not o.device
+            or found.has(CAEKD) and not o.tagged(CAEKD) and not o.device
             or o.armor.key[1] in found.open_groin and not o.tagged(TNG))])
         for piece in loose:
             if piece.measured and not piece.tagged(AND) and any(
@@ -407,6 +486,17 @@ def scan(inputs: list[Path]) -> Scan:
     found.others = [o for o in loose if not o.piece]
     found.seconds = time.time() - started
     return found
+
+
+def _unread(files: Files) -> str:
+    """KID files in the place the installed KID does not look at: nobody gets their keywords."""
+    names = ", ".join(files.kid_unread[:5]) + (f" and {len(files.kid_unread) - 5} more" if len(files.kid_unread) > 5 else "")
+    version = ".".join(map(str, files.kid_version))
+    here, there = (f"Data/{KID_FOLDER}", "the Data folder itself") if files.kid_folder else ("the Data folder itself", f"Data/{KID_FOLDER}")
+    return (f"KID {version} only reads files in {here}, and {engine._plural(len(files.kid_unread), 'KID file')} of other mods "
+            f"{'is' if len(files.kid_unread) == 1 else 'are'} in {there}, so their keywords are missing: {names}. "
+            + ("Update those mods, or let powerofthree's Config Updater move the files" if files.kid_folder else
+               "Update KID to version 5 or later") + ", then run slsbPatcher again")
 
 
 def _counts(keyword: str, record: plugins.FormKey | None) -> bool:
@@ -676,14 +766,19 @@ def shows(outfit: Outfit) -> str:
     if not outfit.measured or outfit.note:
         return outfit.note or "not measured"
     if outfit.loose:
-        covers = [f"the {region}" for region in ("chest", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
-        return "a separate piece" + (", covers " + " and ".join(covers) if covers else "")
+        covers = [region for region in ("chest", "belly", "waist", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
+        return "a separate piece" + (f", covers {_and(covers)}" if covers else "")
     bare = outfit.bare()
     if not bare:
         women, men = outfit.opens
-        return "covers chest, groin and butt" + (
+        less = [region for region in ("cleavage", "belly", "waist", "thighs") if outfit.open(region)]
+        return "covers chest, groin and butt" + (f", not {_and(less)}" if less else "") + (
             "; open from below" + ("" if women and men else " on women" if women else " on men") if women or men else "")
     return ("all bare" if len(bare) == 3 else " and ".join(bare) + " bare")
+
+
+def _and(words: list[str]) -> str:
+    return " and ".join(filter(None, (", ".join(words[:-1]), words[-1])))
 
 
 def groin_words(outfit: Outfit) -> str:
@@ -783,6 +878,39 @@ def sos_keywords(outfit: Outfit, tng_says: bool) -> list[str]:
     return ["SOS_Revealing"]
 
 
+def exposure_keywords(outfit: Outfit) -> list[str]:
+    """CAEKD, for mods that hide piercings under clothes: clothes cover everything they do not call
+    exposed, and whatever is called covered stays hidden. So a body outfit says what it exposes, and a
+    piece worn over it, or an outfit that nothing marks as clothes, what it covers."""
+    if not outfit.measured or outfit.loose and (outfit.device or JEWELRY.search(
+            "|".join((outfit.armor.name, outfit.armor.editor_id, outfit.armor.plugin, *outfit.meshes)))):
+        return []
+    out = []
+    for region, part in EXPOSURE.items():
+        covers = outfit.shares[region] >= BARE_BELOW
+        if region == "chest" and outfit.loose:
+            covers = covers and outfit.shares["breasts"] >= BARE_BELOW
+        if covers and (outfit.loose or not outfit.clothes):
+            out.append("Covered" + part)
+        elif not covers and not outfit.loose:
+            out.append("Exposed" + part)
+    return out
+
+
+def orf_keywords(outfit: Outfit) -> list[str]:
+    """ORF: what people remark on when they see the outfit, as far as a mesh tells."""
+    if not outfit.measured or outfit.loose:
+        return []
+    out = ["ORF_Revealing"] if outfit.bare() else []
+    if outfit.open("chest", "groin") or outfit.open("butt", "belly", "thighs"):
+        out.append("ORF_NearlyNaked")
+    if outfit.open("cleavage") and not outfit.open("chest"):
+        out.append("ORF_Cleavage")
+    if outfit.short and outfit.women in ("skirt", "tight"):
+        out.append("ORF_ShortSkirt")
+    return [name for name in out if not outfit.has(name.lower())]
+
+
 def decide(outfit: Outfit, found: Scan, options: Options) -> list[str]:
     """The keywords this item gets. A family it has any keyword of is left to whoever tagged it, and
     what somebody picked by hand counts for more than what was measured."""
@@ -807,6 +935,10 @@ def decide(outfit: Outfit, found: Scan, options: Options) -> list[str]:
         # Without a keyword of its own TNG goes by this one, so somebody's "not revealing" holds here too.
         if "tng_covering" not in tells_tng and (tells_tng or not revealing):
             out += sos_keywords(outfit, bool(tells_tng))
+    if found.has(CAEKD) and not outfit.tagged(CAEKD):
+        out += exposure_keywords(outfit)
+    if found.has(ORF) and not outfit.tagged(ORF):
+        out += orf_keywords(outfit)
     out = [name for name in out if name.lower() not in unwanted | withheld]
     out += [name for name in given if name not in {n.lower() for n in out} and not outfit.has(name)]
     return [found.keywords[name.lower()] for name in out if name.lower() in found.keywords]
@@ -858,7 +990,7 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         outcome.problems.append(f"none of {', '.join(FAMILIES[:-1])} and {FAMILIES[-1]} is in the load order: "
                                 "there are no keywords to give")
 
-    files = {KID_FILE: kid_file(outcome.decisions, found).encode("utf-8")} if outcome.decisions else {}
+    files = {found.kid_path: kid_file(outcome.decisions, found).encode("utf-8")} if outcome.decisions else {}
     if not options.dry_run and (files or engine.read_manifest(options.out).get(engine.SECTIONS[1])):
         outcome.out = engine.write_files(options.out, options.inputs, files, engine.SECTIONS[1])
         outcome.written = len(files)
@@ -898,7 +1030,22 @@ def kid_file(decisions: list[Decision], found: Scan) -> str:
             if name != keyword:
                 lines.append(f"; {keyword}, the record of its own mod: others have copies")
             lines.append(f"Keyword = {name}|Armor|{','.join(_filter(d.outfit) for d in tagged)}")
+    skirts = [_filter(d.outfit) for d in decisions if only_from_below(d)] if found.has(ORF) else []
+    if skirts:
+        revealing = found.refs.get("orf_revealing", "ORF_Revealing")
+        lines += ["", f"; {ORF} takes every keyword with Revealing in its name for a revealing outfit, TNG's",
+                  "; included. These only open from below, so one keyword keeps the other away.",
+                  f"Keyword = {OPEN_BELOW}|Armor|{','.join(skirts)}",
+                  f"ExclusiveGroup = {OPEN_BELOW}|{OPEN_BELOW},{revealing}"]
     return "\n".join(lines) + "\n"
+
+
+def only_from_below(decision: Decision) -> bool:
+    """Whether the outfit is revealing to TNG alone: nothing of it shows from the front or the back."""
+    outfit, given = decision.outfit, {name.lower() for name in decision.keywords}
+    return (any(name.startswith("tng_revealing") for name in given) and bool(outfit.measured) and not outfit.bare()
+            and outfit.men != "bare" and not outfit.has("orf_revealing")
+            and not given & {"orf_revealing", "eroticarmor", "sos_revealing"})
 
 
 def _one_line(text: str) -> str:
@@ -966,7 +1113,7 @@ def summarize(o: Outcome, found: Scan, seconds: float) -> list[str]:
     if o.options.dry_run:
         lines.append("  Preview only: nothing was written.")
     elif o.out and o.written:
-        lines.append(f"  Wrote {KID_FILE} to {o.out}")
+        lines.append(f"  Wrote {found.kid_path} to {o.out}")
         lines.append("  Enable that mod. KID gives out the keywords when the game starts; a save needs nothing.")
         if o.options.zip:
             lines.append(f"  Packed {engine.zip_path(o.out)}")
