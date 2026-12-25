@@ -4,6 +4,9 @@ From points on the installed body's skin, rays go outwards; the outfit's own sha
 do not. A region is as covered as the share of its rays that were stopped. Everything is in the
 skeleton's rest pose, so cloth that hangs, swings or is moved by physics counts as it is modelled.
 
+The groin is also looked at from below, on women and men (`groin`). It is all that is measured of
+what men wear.
+
 Not seen: holes and lace that only exist in a texture. Cloth a shader makes see-through counts as
 no cover.
 """
@@ -22,6 +25,8 @@ REACH = 25.0        # how far from the skin cloth still counts (a skirt), in gam
 SKIN_NEAR = 3.0     # an outfit's own skin this close to a point of the body is that point's skin
 BARE_BELOW = 0.5    # a region less covered than this is bare
 CHUNK = 1500        # triangles tested at once
+GENITAL_SLOT = 52
+ROOM = (0.2, 0.02)  # how much may stick out in front of a skirt, hanging a little forward and straight down
 
 
 def _normals(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -49,13 +54,52 @@ def _rays(origins: np.ndarray, directions: np.ndarray) -> Rays:
     return Rays(start, way, np.minimum(start, end).min(axis=0), np.maximum(start, end).max(axis=0))
 
 
+def _cast(points: np.ndarray, *ways: tuple) -> Rays:
+    """Rays from every point in every direction."""
+    return _rays(np.tile(points, (len(ways), 1)), np.repeat(np.array(ways, float), len(points), axis=0))
+
+
 def _mens_rays() -> Rays:
     """The groin of a man: ahead from where the genitals are attached, a little up and a little down.
     Not from the skin, as a man's body mesh has a hole there."""
     across, up = np.meshgrid(np.linspace(-1.5, 1.5, 5), np.linspace(62.5, 68, 8))
     points = np.stack([across.ravel(), np.full(across.size, 4.7), up.ravel()], axis=1)
-    ways = np.array([(0, 1, 0), (0, 0.94, -0.34), (0, 0.98, 0.2)])
-    return _rays(np.tile(points, (len(ways), 1)), np.repeat(ways, len(points), axis=0))
+    return _cast(points, (0, 1, 0), (0, 0.94, -0.34), (0, 0.98, 0.2))
+
+
+def _from_below(points: np.ndarray) -> Rays:
+    """Down between the legs, straight and a little to the front and the back."""
+    return _cast(points, (0, 0, -1), (0, 0.34, -0.94), (0, -0.34, -0.94))
+
+
+def _mens_hole() -> np.ndarray:
+    """Points just under that hole."""
+    across, ahead = np.meshgrid(np.linspace(-1.2, 1.2, 4), np.linspace(2.5, 6, 5))
+    return np.stack([across.ravel(), ahead.ravel(), np.full(across.size, 62.5)], axis=1)
+
+
+def _crotch(positions: np.ndarray) -> np.ndarray:
+    """Points just under a woman's body, between her legs."""
+    x, y, z = positions.T
+    middle = positions[(abs(x) < 1.5) & (y > -2) & (y < 5) & (z > 55) & (z < 75)]
+    if not len(middle):
+        return _mens_hole()
+    lowest = middle[middle[:, 2] < middle[:, 2].min() + 3]
+    return lowest[np.linspace(0, len(lowest) - 1, min(len(lowest), POINTS)).astype(int)] - (0, 0, 0.5)
+
+
+def _needed(angle: float) -> np.ndarray:
+    """The room genitals of middling size take, hanging `angle` degrees down from straight ahead."""
+    around = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+    along, turn = (part.ravel() for part in np.meshgrid(np.linspace(0, 9.5, 12), around))
+    down = np.radians(angle)
+    side, front = 1.5 * np.cos(turn), 1.5 * np.sin(turn)
+    hanging = np.stack([side, 6.2 + along * np.cos(down) + front * np.sin(down),
+                        63.3 - along * np.sin(down) + front * np.cos(down)], axis=1)
+    height, turn = (part.ravel() for part in np.meshgrid(np.linspace(-1, 1, 7), around))
+    wide = np.sqrt(1 - height ** 2)
+    below = np.stack([2.9 * wide * np.cos(turn), 5 + 2.4 * wide * np.sin(turn), 60 + 2.6 * height], axis=1)
+    return np.concatenate([hanging, below])
 
 
 class Body:
@@ -73,6 +117,7 @@ class Body:
         self.tips = _tips(body.positions)
         self.rays = {name: self._rays(name, points, body.positions, _normals(body.positions, body.triangles))
                      for name, points in _regions(body, shapes, self.tips).items()}
+        self.below = _from_below(_crotch(body.positions))
 
     @staticmethod
     def _rays(name: str, points: np.ndarray, positions: np.ndarray, normals: np.ndarray) -> Rays:
@@ -182,28 +227,53 @@ def measure(body: Body, meshes: list[bytes]) -> Measured:
     return look(body, meshes).measured
 
 
-def groin_on_men(body: Body, meshes: list[bytes]) -> float:
-    """The share of a man's groin that these meshes, the ones men wear, hide. Men and women share
-    one skeleton, so the rest pose of the female body does."""
-    return look(body, meshes, {"groin": MENS_RAYS}).measured.covered["groin"]
+def groin(body: Body, meshes: list[bytes], man: bool) -> str:
+    """What the meshes a man or a woman wears do with the groin:
+
+    bare      it shows from the front
+    skirt     it does not, but it is open from below, with room for the genitals behind the cloth
+    tight     the same without the room: they would stick out in front
+    covered   nothing shows, or no body is drawn there
+
+    Men and women share one skeleton, so the rest pose of the female body does. This is about people
+    TNG gives genitals to, men and some women. Slot 52 is taken on them, by the genitals or by what
+    TNG hides them with, so parts marked for it are not drawn: the briefs many outfits have under a
+    skirt.
+    """
+    rays = {"groin": MENS_RAYS, "below": MENS_BELOW} if man else {"groin": body.rays["groin"], "below": body.below}
+    seen = look(body, meshes, rays, GENITAL_SLOT)
+    if seen.measured.covered["groin"] < BARE_BELOW:
+        return "bare"
+    if seen.measured.covered["below"] >= BARE_BELOW:
+        return "covered"
+    corners = np.concatenate([s.positions[s.triangles] for s in seen.cloth]).astype(np.float32)
+    box = corners.min(axis=1), corners.max(axis=1)
+    for (ahead, behind), room in zip(HANGING, ROOM):
+        if (_hits(behind, corners, *box) & ~_hits(ahead, corners, *box)).mean() > room:
+            return "tight"
+    return "skirt"
 
 
-def look(body: Body, meshes: list[bytes], regions: dict[str, Rays] | None = None) -> Look:
-    shapes = [shape for data in meshes for shape in Nif(data).shapes(body.rest)]
+def look(body: Body, meshes: list[bytes], regions: dict[str, Rays] | None = None, taken: int = 0) -> Look:
+    shapes = [shape for data in meshes for shape in Nif(data).shapes(body.rest, taken)]
     skin = [s for s in shapes if s.skin]
     cloth = [s for s in shapes if not s.skin and not s.see_through and len(s.triangles)]
     corners = np.concatenate([np.zeros((0, 3, 3)), *(s.positions[s.triangles] for s in cloth)]).astype(np.float32)
-    low, high = corners.min(axis=1), corners.max(axis=1)
-    drawn = np.concatenate([np.zeros((0, 3)), *(s.positions for s in skin)]).astype(np.float32)
+    box = corners.min(axis=1), corners.max(axis=1)
+    drawn = np.concatenate([np.zeros((0, 3)), *(s.positions for s in skin if len(s.triangles))]).astype(np.float32)
     hits, hidden = {}, {}
     for name, rays in (regions or body.rays).items():
-        near = ((low <= rays.high) & (high >= rays.low)).all(axis=1)
-        t = corners[near]
-        hits[name] = _stopped(rays, t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        hits[name] = _hits(rays, corners, *box)
         hidden[name] = hits[name] | ~_skin_at(rays.origins, drawn)
     share, covered = ({name: round(float(rays.mean()), 2) for name, rays in found.items()} for found in (hits, hidden))
     return Look(Measured(share, covered, bool(skin)), skin, cloth, sum(s.see_through and not s.skin for s in shapes),
                 hits, hidden)
+
+
+def _hits(rays: Rays, corners: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:
+    """Which rays the triangles stop; `low` and `high` are the box around each triangle."""
+    t = corners[((low <= rays.high) & (high >= rays.low)).all(axis=1)]
+    return _stopped(rays, t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
 
 
 def _skin_at(points: np.ndarray, skin: np.ndarray) -> np.ndarray:
@@ -215,4 +285,5 @@ def _skin_at(points: np.ndarray, skin: np.ndarray) -> np.ndarray:
     return (((points[:, None] - near[None]) ** 2).sum(axis=-1) < SKIN_NEAR ** 2).any(axis=1)
 
 
-MENS_RAYS = _mens_rays()
+MENS_RAYS, MENS_BELOW = _mens_rays(), _from_below(_mens_hole())
+HANGING = [(_cast(points, (0, 1, 0)), _cast(points, (0, -1, 0))) for points in map(_needed, (75, 90))]

@@ -47,10 +47,14 @@ CHEST = cloth(lambda x, y, z: (y > 0) & (z > 89) & (z < 104))
 FRONT = cloth(lambda x, y, z: (y > 0) & (z > 50) & (z < 66))
 EVERYTHING = cloth(lambda x, y, z: z > 0)
 STRAP = cloth(lambda x, y, z: (z > 82) & (z < 84))
+SKIRT = POSITIONS * np.array((1.8, 2.2, 1), np.float32), EVERYTHING[1]  # stands off the figure all around
+SQUARE = np.array([(-12, -12, 0), (12, -12, 0), (12, 12, 0), (-12, 12, 0)], np.float32), np.array([(0, 1, 2), (0, 2, 3)])
+BRIEFS = SQUARE[0] + np.array((0, 0, 58), np.float32), SQUARE[1]  # closes the skirt from below
 
 
 def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
-    """A Special Edition mesh. shapes: [(name, positions, triangles, shader type, texture, alpha)]
+    """A Special Edition mesh. shapes: [(name, positions, triangles, shader type, texture, alpha)], and
+    after these, if it names one, the body slot the shape is marked for
     heel: how far shoes lift the wearer; a number or, as text, the JSON some mods write."""
     strings, blocks = [bone], []
 
@@ -65,7 +69,7 @@ def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
     elif heel is not None:
         strings.append("HH_OFFSET")
         add("NiFloatExtraData", struct.pack("<if", 1, heel))
-    for name, positions, triangles, kind, texture, alpha in shapes:
+    for name, positions, triangles, kind, texture, alpha, *slot in shapes:
         strings.append(name)
         used = np.unique(triangles)  # as an outfit tool would save it: no vertex without a face
         place = np.zeros(len(positions), int)
@@ -79,7 +83,8 @@ def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
         partition = add("NiSkinPartition", struct.pack("<3IQ", 1, vertex.nbytes, vertex.itemsize, layout)
                         + vertex.tobytes() + struct.pack("<5HH4B", len(positions), len(triangles), 1, 0, 4, 0, 0, 0, 0, 0)
                         + bytes(10) + triangles.astype("<u2").tobytes())
-        skin = add("NiSkinInstance", struct.pack("<3iIi", skin_data, partition, node, 1, node))
+        skin = add("BSDismemberSkinInstance" if slot else "NiSkinInstance", struct.pack(
+            "<3iIi", skin_data, partition, node, 1, node) + b"".join(struct.pack("<IHH", 1, 257, s) for s in slot))
         path = texture.encode()
         textures = add("BSShaderTextureSet", struct.pack("<iI", 1, len(path)) + path)
         shader = add("BSLightingShaderProperty", struct.pack("<IiIi", kind, -1, 0, -1) + bytes(24)
@@ -101,6 +106,11 @@ SKIN = ("Body", POSITIONS, TRIANGLES, nif.SKIN_TINT, BODY_TEXTURE, 1.0)
 
 def outfit(*parts, texture=r"textures\clothes\x\x.dds", alpha=1.0) -> bytes:
     return make_nif([SKIN] + [(f"Cloth{i}", *part, 0, texture, alpha) for i, part in enumerate(parts)])
+
+
+def kilt(briefs: int) -> bytes:
+    """A skirt over briefs that are marked for a body slot."""
+    return make_nif([SKIN, ("Skirt", *SKIRT, 0, "x.dds", 1.0, 32), ("Briefs", *BRIEFS, 0, "x.dds", 1.0, briefs)])
 
 
 def sub(kind: str, data: bytes) -> bytes:
@@ -234,23 +244,25 @@ def make_full_order(data: Path) -> None:
         "TNG_Covering", "TNG_Revealing", "TNG_RevealingOnlyWomen", "TNG_RevealingOnlyMen", "TNG_ProcessedNPC"])))
     put(data, "Copies.esp", make_plugin(["Skyrim.esm"], kywd(0x01000900, ["TNG_Revealing", "SOS_Revealing"])))
 
-    man = {"bare": outfit(), "trousers": outfit(EVERYTHING)}
+    man = {"bare": outfit(), "trousers": outfit(EVERYTHING), "kilt": kilt(52)}
     meshes = {"robe": outfit(EVERYTHING), "top": outfit(CHEST), "bra": outfit(CHEST), "thong": outfit(FRONT),
               "heels": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=5.5),
               "sdta": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=SDTA % 4.25),
               "flats": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=1.0)}
-    for name, content in {**meshes, "man_bare": man["bare"], "man_trousers": man["trousers"]}.items():
+    for name, content in {**meshes, **{f"man_{name}": mesh for name, mesh in man.items()}}.items():
         put(data, f"meshes/y/{name}_1.nif", content)
     # Masters: Skyrim.esm 00, TheNewGentleman.esp 01, Copies.esp 02, its own records 03.
     looks = {"robe": ("robe", "trousers"), "top": ("top", "bare"), "topman": ("top", "trousers"), "bra": ("bra", "bare"),
-             "thong": ("thong", "bare"), "heels": ("heels", "bare"), "sdta": ("sdta", "bare"), "flats": ("flats", "bare")}
+             "thong": ("thong", "bare"), "heels": ("heels", "bare"), "sdta": ("sdta", "bare"), "flats": ("flats", "bare"),
+             "kilt": ("robe", "kilt"), "topkilt": ("top", "kilt"), "kilts": ("man_kilt", "kilt"), "skirt": ("man_kilt", "trousers")}
     addons = {name: 0x03000800 + i for i, name in enumerate(looks)}
     items = [("Robe", "robe", {}), ("Open Dress", "top", {}), ("Open Suit", "topman", {}),
              ("Copied Dress", "top", {"keywords": [0x02000900]}), ("Told Dress", "top", {"keywords": [0x01000FFE]}),
              ("Ini Dress", "top", {}), ("Chosen Dress", "top", {}), ("Own Dress", "top", {"slots": (32, 52)}),
              ("Teen Dress", "top", {}), ("Small Bra", "bra", {"slots": (56,)}), ("Small Thong", "thong", {"slots": (49,)}),
              ("Chastity Belt", "thong", {"slots": (49,)}), ("Pumps", "heels", {"slots": (37,)}),
-             ("Pumps too", "sdta", {"slots": (37,)}), ("Flats", "flats", {"slots": (37,)})]
+             ("Pumps too", "sdta", {"slots": (37,)}), ("Flats", "flats", {"slots": (37,)}),
+             ("Kilt", "kilt", {}), ("Open Kilt", "topkilt", {}), ("Two Kilts", "kilts", {}), ("Skirt", "skirt", {})]
     records = [arma(addons[name], rf"y\{mesh}_1.nif", man=rf"y\man_{his}_1.nif") for name, (mesh, his) in looks.items()]
     records += [armo(0x03000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
     put(data, "Wardrobe.esp", make_plugin(["Skyrim.esm", "TheNewGentleman.esp", "Copies.esp"], records))
@@ -346,6 +358,37 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(set(measured.covered.values()), {1.0})
         self.assertLess(measured.cloth["chest"], 0.05)
 
+    def test_a_mans_groin(self):
+        def man(*meshes):
+            return coverage.groin(self.body, list(meshes), man=True)
+        self.assertEqual(man(outfit()), "bare")
+        self.assertEqual(man(outfit(SKIRT)), "skirt")
+        self.assertEqual(man(outfit(EVERYTHING)), "covered")
+        short = cloth(lambda x, y, z: z > 57)[1]
+        self.assertEqual(man(outfit((POSITIONS * np.array((1.1, 1.04, 1), np.float32), short))), "tight")  # no room in front
+        self.assertEqual(man(outfit((SKIRT[0], short))), "skirt")
+        self.assertEqual(man(make_nif([("Skirt", *SKIRT, 0, "x.dds", 1.0)])), "covered")  # draws no body to look at
+        self.assertEqual(man(make_nif([])), "covered")
+        self.assertEqual(man(kilt(32)), "covered")
+        self.assertEqual(man(kilt(52)), "skirt")  # the genitals, or what hides them, take the place of the briefs
+
+    def test_a_womans_groin(self):
+        def woman(*meshes):
+            return coverage.groin(self.body, list(meshes), man=False)
+        self.assertEqual((woman(outfit()), woman(outfit(SKIRT)), woman(outfit(EVERYTHING))), ("bare", "skirt", "covered"))
+        self.assertEqual((woman(kilt(32)), woman(kilt(52))), ("covered", "skirt"))
+        # Looked at from between her legs: just under the lowest part of the body there, not from the thighs.
+        legs = np.array([(x, y, 66 + abs(y) / 4 if abs(x) < 2 else 58) for x in (-5, -1, 0, 1, 5) for y in range(-1, 5)], float)
+        under = coverage._crotch(legs)
+        self.assertLess(abs(under[:, 0]).max(), 1.5)
+        self.assertEqual((under[:, 2].min(), len(under)), (65.5, 18))
+
+    def test_parts_for_a_slot_that_is_taken(self):
+        mesh = nif.Nif(kilt(52))
+        self.assertEqual([len(s.triangles) > 0 for s in mesh.shapes({})], [True, True, True])
+        self.assertEqual([len(s.triangles) > 0 for s in mesh.shapes({}, 52)], [True, True, False])
+        self.assertEqual([len(s.triangles) > 0 for s in mesh.shapes({}, 32)], [True, False, True])
+
     def test_a_mesh_that_is_no_body(self):
         with self.assertRaises(nif.NifError):
             coverage.Body(make_nif([("S", *STRAP, 0, "x.dds", 1.0)]))
@@ -358,9 +401,9 @@ class PreviewTests(unittest.TestCase):
     def setUpClass(cls):
         cls.body = coverage.Body(make_nif([SKIN]))
 
-    def draw(self, picture, turn=0):
+    def draw(self, picture, turn=0, tilt=0):
         """Where the picture shows cloth, skin, green and red dots."""
-        pixels = preview.draw(picture, turn, 200, 300, self.BACK, self.SKIN).astype(int)
+        pixels = preview.draw(picture, turn, 200, 300, self.BACK, self.SKIN, tilt).astype(int)
         self.assertEqual(pixels.shape, (300, 200, 3))
 
         def like(color):
@@ -387,6 +430,15 @@ class PreviewTests(unittest.TestCase):
         left = cloth(lambda x, y, z: x < -2)  # the skeleton's left hand is at negative x
         shown = self.draw(preview.make(self.body, [outfit(left)], False))[0]
         self.assertLess(shown[:, :95].sum(), shown[:, 105:].sum() / 10)
+
+    def test_from_above_and_below(self):
+        lid = SQUARE[0] + np.array((0, 0, 112), np.float32), SQUARE[1]
+        picture = preview.make(self.body, [outfit(lid)], False)
+        above, below = self.draw(picture, 0, 90), self.draw(picture, 0, -90)
+        self.assertEqual(above[1].sum(), 0)  # the lid hides the figure
+        self.assertGreater(min(above[0].sum(), below[1].sum()), 200)
+        front = preview.make(self.body, [outfit(FRONT)], False)
+        self.assertGreater(np.where(self.draw(front, 0, 60)[0])[0].mean(), np.where(self.draw(front, 0, -60)[0])[0].mean())
 
     def test_what_the_figure_is_made_of(self):
         extra = ("3BA_Vagina", *STRAP, nif.SKIN_TINT, "x.dds", 1.0)
@@ -726,11 +778,22 @@ class FullOrderTests(LoadOrderTests):
             "Chastity Belt": ["AND_Thong", "TNG_Covering"],
             "Pumps": ["SLA_KillerHeels"],
             "Pumps too": ["SLA_KillerHeels"],
+            "Kilt": ["TNG_RevealingOnlyMen"],
+            "Open Kilt": [*self.TOP, "TNG_Revealing", "SOS_Revealing"],
+            "Two Kilts": ["TNG_Revealing"],
+            "Skirt": ["TNG_RevealingOnlyWomen"],
         })
+        outfit = {o.name: o for o in self.found.outfits}
+        self.assertEqual(armor.shows(outfit["Kilt"]), "covers chest, groin and butt; open from below on men")
+        self.assertEqual([armor.groin_words(outfit[name]) for name in ("Kilt", "Two Kilts", "Skirt")], [
+            "On a man the groin is covered, but open from below.",
+            "On women and men the groin is covered, but open from below.",
+            "On a woman the groin is covered, but open from below. On a man the groin is covered."])
 
     def test_without_tng_keywords_a_man_keeps_his_trousers(self):
         got = self.decided(withheld=["TNG_Revealing", "TNG_RevealingOnlyWomen", "TNG_Covering"])
         self.assertEqual((got["Open Dress"][3:], got["Open Suit"][3:]), (["SOS_Revealing"], []))
+        self.assertEqual(got["Open Kilt"][3:], ["SOS_Revealing"])
 
     def test_the_file_names_the_mods_own_keywords(self):
         """KID takes the last keyword of a name, here the armor mod's copy."""
@@ -828,6 +891,14 @@ class FullOrderTests(LoadOrderTests):
                 has = has.nametowidget(has.entrycget(labels(has)[armor.TNG], "menu"))
                 self.assertEqual(has.entrycget(labels(has)["TNG_Covering  (has it)"], "state"), "disabled")
 
+                view = page.preview
+                view.turn_to(-90, -500)
+                self.assertEqual((view.turn, view.tilt, view._seen_from(270)), (270, -90, "left side, from below"))
+                view.turn_to(0, 0)
+                view._grab(mock.Mock(x=100, y=100))
+                view._pull(mock.Mock(x=100, y=140))  # pulled down, the figure leans over: seen from above
+                self.assertEqual((view.turn, view.tilt, view._seen_from(180)), (0, 20, "back, from above"))
+
                 dialog = armorgui.KeywordsDialog(page, page.outfit(key))
                 self.assertFalse(dialog.tree.exists("Elegant"))  # not one of the four mods': only a search finds it
                 dialog.search_var.set("elega")
@@ -856,7 +927,7 @@ class FullOrderTests(LoadOrderTests):
             finally:
                 app._close()
         self.assertEqual(failed, [])
-        self.assertEqual(saved[-1]["armor_keywords_off"], ["TNG_Covering", "TNG_Revealing", "TNG_RevealingOnlyWomen"])
+        self.assertEqual(saved[-1]["armor_keywords_off"], sorted(name for name, _ in armor.MEASURED[armor.TNG]))
         self.assertEqual(saved[-1]["armor_by_hand"], {"0x90e~wardrobe.esp": {"Elegant": True}, key: {"Elegant": True}})
 
 

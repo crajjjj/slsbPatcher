@@ -30,7 +30,7 @@ log = logging.getLogger("slsbpatcher")
 KID_FILE = "slsbPatcher_Armor_KID.ini"
 KID_DLL = "SKSE/Plugins/po3_KeywordItemDistributor.dll"
 BODY = "meshes/actors/character/character assets/femalebody_1.nif"
-BODY_SLOT, FEET_SLOT, GENITAL_SLOT = 32, 37, 52
+BODY_SLOT, FEET_SLOT, GENITAL_SLOT = 32, 37, coverage.GENITAL_SLOT
 BASE_PLUGINS = ("skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm")
 # DefaultRace, and the playable human races, for outfits whose mesh names them one by one.
 HUMANS = {plugins.DEFAULT_RACE} | {(i, "skyrim.esm") for i in (0x13741, 0x13744, 0x13746, 0x13748)}
@@ -65,8 +65,9 @@ MEASURED = {
           ("SLA_KillerHeels", "shoes with high heels"),
           ("SLA_ThongT", "a separate thong"),
           ("SLA_Brabikini", "a separate bra")),
-    TNG: (("TNG_Revealing", "the groin is bare on women and men"),
-          ("TNG_RevealingOnlyWomen", "the groin is bare on women, covered on men"),
+    TNG: (("TNG_Revealing", "the groin is bare, or open from below under a skirt, on women and men"),
+          ("TNG_RevealingOnlyWomen", "the same on women, but not on men"),
+          ("TNG_RevealingOnlyMen", "the same on men, but not on women"),
           ("TNG_Covering", "a separate piece that covers the groin under such an outfit")),
     SOS: (("SOS_Revealing", "the groin is bare"),),
 }
@@ -82,7 +83,10 @@ HEELS = frozenset(("sla_killerheels", "sla_bootsheels"))
 HEEL = 3.5          # shoes that lift the wearer this much are high heels; trainers do up to about 1
 NARROW = 0.1        # a thong covers less of the butt than this; small panties cover little more
 CUPS = 0.75         # a bra covers this much of the breasts; a strap across them does not
-CACHE_VERSION, CACHE_SIZE = 2, 40000
+CACHE_VERSION, CACHE_SIZE = 3, 40000
+# What an outfit does with the groin (coverage.groin), in words.
+GROIN = {"bare": "bare", "covered": "covered", "skirt": "covered, but open from below",
+         "tight": "covered, but open from below; male genitals would stick out in front"}
 
 
 # ------------------------------------------------------------------------------ the load order
@@ -236,7 +240,8 @@ class Outfit:
     device: bool = False                  # a restraint
     genital_slot: bool = False            # takes slot 52 itself, which hides the genitals
     piece: bool = False                   # a separate piece (panties, a bra) that belongs to an outfit
-    men: bool | None = None               # it leaves a man's groin bare; None if men see nothing of it
+    women: str = ""                       # what it does with a woman's groin, one of GROIN; empty if not measured
+    men: str = ""                         # the same for a man's
     heel: float = 0.0                     # how far shoes lift the wearer
 
     @property
@@ -262,6 +267,11 @@ class Outfit:
 
     def has(self, *keywords: str) -> bool:
         return any(tag.lower() in keywords for tag in self.tags)
+
+    @property
+    def opens(self) -> tuple[bool, bool]:
+        """Whether the groin shows, from the front or under a skirt, on women and on men."""
+        return "groin" in self.bare() or self.women in ("bare", "skirt"), self.men in ("bare", "skirt")
 
     def bare(self) -> list[str]:
         """The regions that show, of the ones that decide."""
@@ -369,9 +379,12 @@ def scan(inputs: list[Path]) -> Scan:
         meter = _Meter(body, files)
         families = [family for family in FAMILIES if found.has(family)]
         meter.measure([o for o in found.outfits if not o.note and not all(o.tagged(family) for family in families)])
-        meter.measure_men([o for o in found.outfits if "groin" in o.bare() and not o.genital_slot and (
-            found.has(TNG) or found.has(SOS)) and not (o.tagged(TNG) and o.tagged(SOS))])
-        found.open_groin = {o.armor.key[1] for o in found.outfits if tng_keywords(o, found)} if found.has(TNG) else set()
+        open_to = [o for o in found.outfits if o.measured and not o.genital_slot]
+        meter.measure_men([o for o in open_to if found.has(TNG) and not o.tagged(TNG)
+                           or found.has(SOS) and not o.tagged(SOS) and "groin" in o.bare()])
+        meter.measure_women([o for o in open_to if found.has(TNG) and not o.tagged(TNG) and "groin" not in o.bare()])
+        found.open_groin = {o.armor.key[1] for o in found.outfits if "groin" in o.bare() and tng_keywords(o, found)
+                            } if found.has(TNG) else set()
         # AND adds up everything worn. Once a bikini top says it leaves the bottom bare, the panties
         # made for it have to say that they cover it.
         gaps: dict[str, set[str]] = {}
@@ -500,11 +513,19 @@ class _Meter:
         self._run("", [(o, o.meshes) for o in outfits], _measure_one, _apply, lost)
 
     def measure_men(self, outfits: list[Outfit]) -> None:
-        def apply(wearing, covered):
+        def apply(wearing, result):
             for outfit in wearing:
-                outfit.men = None if isinstance(covered, str) else covered < BARE_BELOW
+                outfit.men = result if result in GROIN else ""  # anything else says why it cannot be measured
 
         self._run("man:", [(o, o.mens) for o in outfits if o.mens], _measure_man, apply)
+
+    def measure_women(self, outfits: list[Outfit]) -> None:
+        """The groin from below, of outfits that cover it from the front."""
+        def apply(wearing, result):
+            for outfit in wearing:
+                outfit.women = result if result in GROIN else ""
+
+        self._run("woman:", [(o, o.meshes) for o in outfits], _measure_woman, apply)
 
     def measure_heels(self, shoes: list[Outfit]) -> None:
         def apply(wearing, height):
@@ -565,8 +586,12 @@ def _measure_one(body: coverage.Body, meshes: list[bytes]) -> list:
     return [[m.cloth[r] for r in coverage.REGIONS], [m.covered[r] for r in coverage.REGIONS], m.skin]
 
 
-def _measure_man(body: coverage.Body, meshes: list[bytes]) -> float:
-    return coverage.groin_on_men(body, meshes)
+def _measure_man(body: coverage.Body, meshes: list[bytes]) -> str:
+    return coverage.groin(body, meshes, man=True)
+
+
+def _measure_woman(body: coverage.Body, meshes: list[bytes]) -> str:
+    return coverage.groin(body, meshes, man=False)
 
 
 def _measure_heel(_body, meshes: list[bytes]) -> float:
@@ -655,8 +680,18 @@ def shows(outfit: Outfit) -> str:
         return "a separate piece" + (", covers " + " and ".join(covers) if covers else "")
     bare = outfit.bare()
     if not bare:
-        return "covers chest, groin and butt"
+        women, men = outfit.opens
+        return "covers chest, groin and butt" + (
+            "; open from below" + ("" if women and men else " on women" if women else " on men") if women or men else "")
     return ("all bare" if len(bare) == 3 else " and ".join(bare) + " bare")
+
+
+def groin_words(outfit: Outfit) -> str:
+    """What the outfit does with the groin where the shares do not tell, in one or two sentences."""
+    women, men = outfit.women if outfit.women in ("skirt", "tight") else "", outfit.men
+    if women and women == men:
+        return f"On women and men the groin is {GROIN[men]}."
+    return " ".join(f"On a {who} the groin is {GROIN[what]}." for who, what in (("woman", women), ("man", men)) if what)
 
 
 def and_keywords(outfit: Outfit) -> list[str]:
@@ -726,16 +761,16 @@ def baka_keywords(outfit: Outfit) -> list[str]:
 
 
 def tng_keywords(outfit: Outfit, found: Scan) -> list[str]:
-    """TNG hides the genitals under every body outfit that is not called revealing. It also takes
-    SOS_Revealing for an answer, but only from items without a keyword of its own."""
+    """TNG hides the genitals it gave to men, and to some women, under every body outfit that is not
+    called revealing. On a man that leaves a hole, which a skirt shows as soon as he sits. TNG also
+    takes SOS_Revealing for an answer, but only from items without a keyword of its own."""
     if not outfit.measured or outfit.genital_slot or outfit.tagged(TNG) or outfit.has("sos_revealing"):
         return []
     if outfit.loose:  # the panties of a bikini whose top is called revealing
         covers = outfit.armor.key[1] in found.open_groin and outfit.measured.cloth["groin"] >= BARE_BELOW
         return ["TNG_Covering"] if covers else []
-    if "groin" not in outfit.bare():
-        return []
-    return ["TNG_Revealing" if outfit.men else "TNG_RevealingOnlyWomen"]
+    return {(True, True): ["TNG_Revealing"], (True, False): ["TNG_RevealingOnlyWomen"],
+            (False, True): ["TNG_RevealingOnlyMen"], (False, False): []}[outfit.opens]
 
 
 def sos_keywords(outfit: Outfit, tng_says: bool) -> list[str]:
@@ -743,7 +778,7 @@ def sos_keywords(outfit: Outfit, tng_says: bool) -> list[str]:
     these outfits put on him, unless TNG is there and has its own keyword to go by."""
     if not outfit.measured or outfit.loose or outfit.genital_slot or outfit.tagged(SOS):
         return []
-    if "groin" not in outfit.bare() or outfit.men is False and not tng_says:
+    if "groin" not in outfit.bare() or outfit.men in ("covered", "tight") and not tng_says:
         return []
     return ["SOS_Revealing"]
 
@@ -963,8 +998,8 @@ def _details(o: Outcome, found: Scan) -> list[str]:
                 lines.append("      " + ", ".join(f"{name} {shares[name]:.0%}" for name in coverage.REGIONS) + " covered")
             if d.outfit.heel:
                 lines.append(f"      {shows(d.outfit)}")
-            if d.outfit.men is not None:
-                lines.append(f"      on a man the groin is {'bare' if d.outfit.men else 'covered'}")
+            if groin_words(d.outfit):
+                lines.append(f"      {groin_words(d.outfit)}")
             if d.outfit.tags:
                 lines.append(f"      has {', '.join(sorted(d.outfit.tags))}")
     if o.left_alone:

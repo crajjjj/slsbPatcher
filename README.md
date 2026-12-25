@@ -179,10 +179,11 @@ output mod undoes it.
   keyword, or a mod's name to turn off all of its keywords.
 * **You can pick the keywords of an item yourself.** [See below](#keywords-by-hand).
 * **Preview** shows the outfit you click: its mesh on a plain figure, from the front and the back,
-  with a dot wherever the coverage was measured, green for covered and red for bare. Drag to turn
-  it. Below it are the shares for each part of the body, whether the outfit leaves a man's groin
-  bare, and a tick box to leave the outfit alone. It works for every outfit the search box finds, not
-  just the ones that get keywords. Textures are not drawn: the measurement does not see them either.
+  with a dot wherever the coverage was measured, green for covered and red for bare. Drag sideways to
+  turn it, up or down to look at it from below or above; the arrow buttons do the same. Around it are
+  the shares for each part of the body, whether the groin is open from below on women and men, and a
+  tick box to leave the outfit alone. It works for every outfit the search box finds, not just the ones that get
+  keywords. Textures are not drawn: the measurement does not see them either.
 * Right-click an item for **Open mesh**, which opens its mesh in the program you have set for
   `.nif` files (NifSkope, for example). A mesh packed in a BSA cannot be opened that way.
 * **Changes** lists the result by keyword and by plugin, down to how much of each part of the body
@@ -216,11 +217,19 @@ And, for the kind of clothes and the two body mods:
 | a separate thong, a separate bra (not restraints) | `SLA_ThongT`, `SLA_Brabikini` |
 | the groin is bare on women and men | `TNG_Revealing`, `SOS_Revealing` |
 | the groin is bare on women, and men get trousers or a loincloth | `TNG_RevealingOnlyWomen`, and `SOS_Revealing` if TNG is installed too |
+| a skirt that is open from below | `TNG_Revealing`, or `TNG_RevealingOnlyWomen` or `TNG_RevealingOnlyMen` if it is one only on women or men |
 | a separate piece that covers the groin under such an outfit | `TNG_Covering` |
 
 The three SLA keywords in that table come from Baka's version of SexLab Aroused, and are written
 only if yours has them. SOS has one keyword for both sexes: without TNG's keyword beside it, it
 would show a man through his trousers, so such an outfit gets it only together with TNG's.
+
+A man's body has a hole where TNG attaches the genitals. Under an outfit that counts as covering, TNG
+leaves them off, and a skirt shows that hole as soon as he sits down. That is why skirts that are open
+from below are called revealing. On women it matters only for those TNG gives male genitals to. Only
+skirts with room behind the cloth get the keyword, so that nothing sticks out while somebody stands.
+Where there is too little room the preview says so, and you can still
+[give the keyword by hand](#keywords-by-hand).
 
 ### Keywords by hand
 

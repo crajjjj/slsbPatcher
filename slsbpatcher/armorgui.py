@@ -287,7 +287,9 @@ class ArmorPage:
             return "nothing"
         if outfit.loose:
             return "nothing; right-click to pick keywords"
-        return "nothing, a covering outfit needs none" if not outfit.bare() else "nothing, turned off in the options"
+        if outfit.bare() or any(outfit.opens):
+            return "nothing, turned off in the options"
+        return "nothing, a covering outfit needs none"
 
     # ------------------------------------------------------------------ results
 
@@ -531,10 +533,10 @@ class PreviewTab:
         self.page, self.app, self.tabs = page, page.app, tabs
         self.key = ""                                   # the outfit shown
         self.picture: preview.Picture | str = self.EMPTY  # or why there is none
-        self.turn = 0.0
+        self.turn = self.tilt = 0.0                      # degrees; tilt is up to 90 above, down to -90 below
         self.images: list[tk.PhotoImage] = []           # Tk shows an image only as long as somebody holds it
         self._load_job = self._draw_job = None
-        self._drag: tuple[int, float] | None = None
+        self._drag: tuple[int, int, float, float] | None = None
 
         self.frame = frame = ttk.Frame(tabs, padding=(10, 8))
         frame.columnconfigure(0, weight=1)
@@ -543,7 +545,7 @@ class PreviewTab:
         self.title.grid(row=0, column=0, sticky="w")
         self.detail = ttk.Label(frame, style="Muted.TLabel", justify="left")
         self.detail.grid(row=1, column=0, sticky="ew", pady=(2, 6))
-        self.canvas = tk.Canvas(frame, highlightthickness=0, bd=0, width=200, height=200, cursor="sb_h_double_arrow")
+        self.canvas = tk.Canvas(frame, highlightthickness=0, bd=0, width=200, height=200, cursor="fleur")
         self.canvas.grid(row=2, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", lambda _event: self.redraw())
         self.canvas.bind("<Button-1>", self._grab)
@@ -563,8 +565,12 @@ class PreviewTab:
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=5, column=0, sticky="ew", pady=(8, 0))
-        for text, width, command in (("◀", 3, lambda: self.turn_to(self.turn - 30)), ("Front and back", 0, lambda: self.turn_to(0)),
-                                     ("Sides", 0, lambda: self.turn_to(90)), ("▶", 3, lambda: self.turn_to(self.turn + 30))):
+        for text, width, command in (("◀", 3, lambda: self.turn_to(self.turn - 30, self.tilt)),
+                                     ("▶", 3, lambda: self.turn_to(self.turn + 30, self.tilt)),
+                                     ("▲", 3, lambda: self.turn_to(self.turn, self.tilt + 30)),
+                                     ("▼", 3, lambda: self.turn_to(self.turn, self.tilt - 30)),
+                                     ("Front and back", 0, lambda: self.turn_to(0, 0)),
+                                     ("Sides", 0, lambda: self.turn_to(90, 0))):
             button = ttk.Button(buttons, text=text, command=command)
             if width:
                 button.configure(width=width)
@@ -617,7 +623,7 @@ class PreviewTab:
         self.title.configure(text=outfit.name if outfit else "Preview")
         self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}\n" + (
             f"{armor.shows(outfit)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
-            + ("" if outfit.men is None else f"\nOn a man the groin is {'bare' if outfit.men else 'covered'}."))
+            + (f"\n{armor.groin_words(outfit)}" if armor.groin_words(outfit) else ""))
         self.pick.configure(state="normal" if outfit and not outfit.minor else "disabled")
         self.ticked.set(bool(row) and self.page.outfit_on(self.key))
         self.tick.configure(state="normal" if row else "disabled")
@@ -625,7 +631,7 @@ class PreviewTab:
         if drawn:
             measured = self.picture.look.measured
             values = measured.cloth if outfit and outfit.loose else measured.covered
-            legend = "Dots: where it was measured. Green is covered, red is bare. Drag to turn."
+            legend = "Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt."
             hidden = self.picture.look.see_through
             if hidden:
                 legend += f" {count(hidden, 'see-through part')} not drawn."
@@ -645,17 +651,22 @@ class PreviewTab:
 
     # ---- the picture
 
-    def turn_to(self, turn: float) -> None:
-        self.turn = turn % 360
+    def turn_to(self, turn: float, tilt: float) -> None:
+        self.turn, self.tilt = turn % 360, min(max(tilt, -90.0), 90.0)
         self.redraw()
 
     def _grab(self, event) -> None:
-        self._drag = event.x, self.turn
+        self._drag = event.x, event.y, self.turn, self.tilt
 
     def _pull(self, event) -> None:
         if self._drag:
-            start, turn = self._drag
-            self.turn_to(turn + (start - event.x) * 0.7)
+            x, y, turn, tilt = self._drag
+            self.turn_to(turn + (x - event.x) * 0.7, tilt + (event.y - y) * 0.5)
+
+    def _seen_from(self, turn: float) -> str:
+        side = self.SIDES.get(round(turn) % 360, "")
+        height = "from above" if self.tilt >= 15 else "from below" if self.tilt <= -15 else ""
+        return ", ".join(word for word in (side, height) if word)
 
     def redraw(self) -> None:
         if not self._draw_job:  # several reasons at once, a resize or a drag, draw one picture
@@ -674,12 +685,11 @@ class PreviewTab:
             return
         for side in (0, 1):
             turn = (self.turn + 180 * side) % 360
-            pixels = preview.draw(self.picture, turn, width, height, _rgb(colors["panel"]), _rgb(colors["off"]))
+            pixels = preview.draw(self.picture, turn, width, height, _rgb(colors["panel"]), _rgb(colors["off"]), self.tilt)
             image = tk.PhotoImage(master=canvas, data=preview.ppm(pixels), format="ppm")
             self.images.append(image)
             canvas.create_image(side * width, 0, image=image, anchor="nw")
-            canvas.create_text(side * width + width // 2, height + 10, text=self.SIDES.get(round(turn) % 360, ""),
-                               fill=colors["muted"])
+            canvas.create_text(side * width + width // 2, height + 10, text=self._seen_from(turn), fill=colors["muted"])
 
     def themed(self) -> None:
         self.canvas.configure(bg=self.app.colors["panel"])

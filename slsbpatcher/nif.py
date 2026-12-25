@@ -101,8 +101,17 @@ class Nif:
             at += 70 + (6 * n if weighted else 0)
         return names, binds, partition
 
+    def _slots(self, block: int) -> list[int]:
+        """The body slot each part of a shape is marked for; empty if the shape names none."""
+        if self.kinds[block] != "BSDismemberSkinInstance":
+            return []
+        b = self.blocks[block]
+        at = 16 + 4 * struct.unpack_from("<I", b, 12)[0]
+        count, = struct.unpack_from("<I", b, at)
+        return [slot for _, slot in struct.iter_unpack("<2H", b[at + 4:at + 4 + 4 * count])]
+
     def _partition(self, block: int):
-        """The shape's vertex bytes, bytes per vertex, vertex layout and triangles."""
+        """The shape's vertex bytes, bytes per vertex, vertex layout and the triangles of each part."""
         b = self.blocks[block]
         parts, size, stride, layout = struct.unpack_from("<3IQ", b)
         vertices, at, triangles = b[20:20 + size], 20 + size, []
@@ -118,7 +127,7 @@ class Nif:
             at += 10  # level of detail, global buffer, vertex layout again
             triangles.append(np.frombuffer(b, "<u2", 3 * nt, at).reshape(-1, 3))
             at += 6 * nt
-        return vertices, stride, layout, np.concatenate(triangles) if triangles else np.zeros((0, 3), "<u2")
+        return vertices, stride, layout, triangles
 
     def _look(self, shader: int, alpha: int) -> tuple[bool, bool]:
         """(is skin, is see-through) from the shape's shader and alpha blocks."""
@@ -192,20 +201,27 @@ class Nif:
         except (struct.error, IndexError, ValueError, np.linalg.LinAlgError) as error:
             raise NifError(f"damaged mesh, {error}") from error
 
-    def shapes(self, rest: dict[str, tuple[np.ndarray, np.ndarray]]) -> list[Shape]:
-        """The drawn skinned shapes, each vertex moved by its bones into the rest pose `rest`."""
+    def shapes(self, rest: dict[str, tuple[np.ndarray, np.ndarray]], taken: int = 0) -> list[Shape]:
+        """The drawn skinned shapes, each vertex moved by its bones into the rest pose `rest`. The
+        game does not draw what is marked for a slot that something else has `taken`."""
         try:
-            return [self._shape(rest, *drawn) for drawn in self._drawn()]
+            return [self._shape(rest, taken, *drawn) for drawn in self._drawn()]
         except (struct.error, IndexError, ValueError, np.linalg.LinAlgError) as error:
             raise NifError(f"damaged mesh, {error}") from error
 
-    def _shape(self, rest, block: int, name: str, skin: int, shader: int, alpha: int) -> Shape:
+    def _shape(self, rest, taken: int, block: int, name: str, skin: int, shader: int, alpha: int) -> Shape:
         names, binds, partition = self._skin(skin)
+        slots = self._slots(skin) if taken else []
         if self.kinds[block] == "NiTriShape":
             positions, triangles, weights, bones = self._old_shape(block, skin)
+            if set(slots) == {taken}:
+                triangles = triangles[:0]
             self._pose(rest, names, binds, positions, weights, bones)
             return Shape(name, positions, triangles, *self._look(shader, alpha))
-        raw, stride, layout, triangles = self._partition(partition)
+        raw, stride, layout, parts = self._partition(partition)
+        if len(slots) == len(parts):
+            parts = [part for part, slot in zip(parts, slots) if slot != taken]
+        triangles = np.concatenate(parts) if parts else np.zeros((0, 3), "<u2")
         count = len(raw) // stride if stride else 0
         rows = np.frombuffer(raw, np.uint8, count * stride).reshape(count, stride)
         positions = rows[:, :12].copy().view("<f4").reshape(count, 3)

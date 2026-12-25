@@ -57,15 +57,20 @@ def _plain(positions: np.ndarray, tips: list[np.ndarray]) -> np.ndarray:
     return out
 
 
-def draw(picture: Picture, turn: float, width: int, height: int, background, skin) -> np.ndarray:
-    """The picture seen from `turn` degrees (0 the front, 90 her right side), height x width x RGB."""
-    turn = np.radians(turn)
-    ahead = np.array([np.sin(turn), np.cos(turn), 0], np.float32)    # from the figure to the viewer
+def draw(picture: Picture, turn: float, width: int, height: int, background, skin, tilt: float = 0) -> np.ndarray:
+    """The picture seen from `turn` degrees (0 the front, 90 her right side) and `tilt` degrees (90
+    straight above her, -90 straight below), height x width x RGB."""
+    turn, tilt = np.radians(turn), np.radians(tilt)
+    level = np.array([np.sin(turn), np.cos(turn), 0], np.float32)
+    ahead = level * np.cos(tilt) + np.array([0, 0, np.sin(tilt)], np.float32)   # from the figure to the viewer
+    upright = np.array([0, 0, np.cos(tilt)], np.float32) - level * np.sin(tilt)
     right = np.array([-np.cos(turn), np.sin(turn), 0], np.float32)   # facing her, her left is on the right
     scale = height / (HIGH - LOW)
+    middle = np.array([0, 0, (LOW + HIGH) / 2], np.float32)
 
     def place(points):
-        return width / 2 + points @ right * scale, height - (points[..., 2] - LOW) * scale, points @ ahead
+        points = points - middle
+        return width / 2 + points @ right * scale, height / 2 - points @ upright * scale, points @ ahead
 
     x, y, near = place(picture.corners)
     a, b = picture.corners[:, 1] - picture.corners[:, 0], picture.corners[:, 2] - picture.corners[:, 0]
