@@ -2,6 +2,7 @@
 meshes, all built here. Run: py -m unittest discover tests"""
 import json
 import os
+import shutil
 import struct
 import tempfile
 import time
@@ -1033,6 +1034,80 @@ class ArmorRunTests(LoadOrderTests):
                 app._close()
         self.assertEqual(failed, [])
         self.assertEqual((saved[-1]["armor_keywords_off"], saved[-1]["armor_skip_outfits"], saved[-1]["page"]), ([], [], "scenes"))
+
+
+def make_ube_order(data: Path) -> None:
+    """Outfits for UBE's races: one with no other look, one with both. The other body is bigger, so
+    what fits UBE's lies under its skin."""
+    name, positions, *rest = SKIN
+    put(data, armor.KID_DLL, b"")
+    put(data, armor.BODY, make_nif([(name, positions * np.array((1, 1.3, 1), np.float32), *rest)]))
+    put(data, armor.UBE_BODY, make_nif([SKIN]))
+    put(data, "Skyrim.esm", make_plugin([], []))
+    put(data, "AND.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, AND_KEYWORDS)))
+    put(data, "SLA.esp", make_plugin(["Skyrim.esm"], kywd(0x01000800, SLA_KEYWORDS + CLOTHING)))
+    put(data, "meshes/!ube/z/bikini_1.nif", outfit(CHEST, FRONT))
+    put(data, "meshes/!ube/z/thong_1.nif", outfit(FRONT))
+    put(data, "meshes/z/robe_1.nif", outfit(SKIRT))
+    for place in ("actors/hair", "body/femalebody"):
+        put(data, f"meshes/!ube/{place}_1.nif", outfit(FRONT))
+    # Masters: Skyrim.esm 00, UBE_AllRace.esp 01, its own records 02.
+    nord, breton = 0x0105A184, 0x01005734
+    skin = [arma(0x01000800, r"!UBE\Body\femalebody_1.nif", breton), armo(0x01000900, "UBE Skin", 0x01000800)]
+    put(data, "UBE_AllRace.esp", make_plugin(["Skyrim.esm"], skin))
+    kind, form_id, both = armo(0x02000901, "Both", 0x02000801)[:3]
+    put(data, "Shop.esp", make_plugin(["Skyrim.esm", "UBE_AllRace.esp"], [
+        arma(0x02000800, r"!UBE\z\bikini_1.nif", nord), arma(0x02000801, r"z\robe_1.nif"),
+        arma(0x02000802, r"!UBE\z\thong_1.nif", breton), arma(0x02000803, r"!UBE\Actors\hair_1.nif", breton),
+        arma(0x02000804, r"!UBE\z\bikini_1.nif", 0x13740),
+        armo(0x02000900, "UBE Bikini", 0x02000800),
+        (kind, form_id, both + sub("MODL", struct.pack("<I", 0x02000800))),
+        armo(0x02000902, "UBE Thong", 0x02000802, slots=(49,)),
+        armo(0x02000903, "UBE Hair", 0x02000803, slots=(52,)),
+        armo(0x02000904, "Lizard Bikini", 0x02000804)]))
+
+
+class UbeOrderTests(LoadOrderTests):
+    """Outfits that only UBE's races can wear."""
+    PLUGINS, MAKE = "*AND.esp\n*SLA.esp\n*UBE_AllRace.esp\n*Shop.esp\n", staticmethod(make_ube_order)
+    GOT = {"UBE Bikini": ["AND_Bra", "AND_Thong", "SLA_ArmorHalfNakedBikini"], "UBE Thong": ["SLA_ThongT"]}
+
+    def without(self, name: str, *gone: str) -> Path:
+        """The load order in another folder, some files short."""
+        data = Path(self.tmp.name, name)
+        shutil.copytree(self.data, data)
+        for rel in gone:
+            (data / rel).unlink()
+        return data
+
+    def test_what_gets_which_keywords(self):
+        self.assertEqual(self.decided(), self.GOT)
+        self.assertEqual({o.name: o.ube for o in self.found.all()}, {"UBE Bikini": True, "Both": False, "UBE Thong": True})
+
+    def test_each_on_its_own_body(self):
+        by_name = {o.name: o for o in self.found.all()}
+        self.assertEqual(by_name["UBE Bikini"].bare(), ["butt"])
+        mesh = (self.data / "meshes/!ube/z/bikini_1.nif").read_bytes()
+        self.assertLess(coverage.measure(self.found.figures[False], [mesh]).covered["groin"], coverage.BARE_BELOW)
+        report = "\n".join(armor.execute(self.options(dry_run=True), self.found).summary)
+        self.assertRegex(report, r"Measured on the body of .+, and outfits only for UBE on that of .+\.")
+        self.assertIsInstance(armor.picture(by_name["UBE Bikini"], self.found), preview.Picture)
+
+    def test_measurements_are_kept(self):
+        with mock.patch.object(coverage, "measure", side_effect=AssertionError("measured again")):
+            again = armor.scan([self.data])
+        self.assertEqual([(o.name, o.measured) for o in again.all()], [(o.name, o.measured) for o in self.found.all()])
+
+    def test_one_body_stands_in_for_the_other(self):
+        alone = armor.scan([self.without("alone", armor.BODY)])
+        self.assertEqual((alone.problems, alone.body, bool(alone.ube_body)), ([], "", True))
+        self.assertEqual({o.name: bool(o.measured) for o in alone.outfits}, {"UBE Bikini": True, "Both": True})
+        other = armor.scan([self.without("other", armor.UBE_BODY)])
+        self.assertEqual((other.problems, bool(other.body), other.ube_body), ([], True, ""))
+        self.assertEqual({o.name: bool(o.measured) for o in other.outfits}, {"UBE Bikini": True, "Both": True})
+        none = armor.scan([self.without("none", armor.BODY, armor.UBE_BODY)])
+        self.assertEqual((len(none.problems), none.figures), (1, {}))
+        self.assertIn("no female body found", none.problems[0])
 
 
 class WordsOrderTests(LoadOrderTests):

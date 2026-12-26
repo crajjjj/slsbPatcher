@@ -172,6 +172,9 @@ and writes one KID file, `slsbPatcher_Armor_KID.ini`, into the output mod. KID g
 keywords at every game start: there is no plugin, nothing goes into your save, and unticking the
 output mod undoes it.
 
+Outfits made only for UBE are measured on the UBE body. An outfit with a version for both bodies is
+measured in the normal one, and its keywords count for both: they sit on the item, not on the mesh.
+
 KID 5 reads its files only from `Data\KeywordItemDistributor`, KID 4 only from the Data folder
 itself. slsbPatcher looks at the version you have installed, writes its file where that one reads, and
 tells you if other mods have theirs in the wrong place. **Run it again after you update KID from 4 to

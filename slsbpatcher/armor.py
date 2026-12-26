@@ -41,10 +41,14 @@ KID_FILE = "slsbPatcher_Armor_KID.ini"
 KID_DLL = "SKSE/Plugins/po3_KeywordItemDistributor.dll"
 KID_FOLDER = "KeywordItemDistributor"  # the only place KID 5 reads; KID 4 reads only the Data folder itself
 BODY = "meshes/actors/character/character assets/femalebody_1.nif"
+UBE_BODY = "meshes/!ube/body/femalebody_tangent_1.nif"
 BODY_SLOT, FEET_SLOT, GENITAL_SLOT = 32, 37, coverage.GENITAL_SLOT
 BASE_PLUGINS = ("skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm")
 # DefaultRace, and the playable human races, for outfits whose mesh names them one by one.
 HUMANS = {plugins.DEFAULT_RACE} | {(i, "skyrim.esm") for i in (0x13741, 0x13744, 0x13746, 0x13748)}
+UBE = "ube_allrace.esp"  # the plugin with UBE's races, which wear only what is made for them
+# Meshes of bodies, not of clothes. UBE keeps its own, and its versions of the game's, in a folder of its own.
+BODIES = ("meshes/actors/", *(f"meshes/!ube/{folder}/" for folder in ("actors", "body", "feet", "hands", "sos_addon")))
 # Head, hair, hands, neck, feet, shield, tail, face, back: a piece in only these is no bra or panties.
 AWAY = frozenset({30, 31, *range(33, 46), 47, 55})
 # Never tagged, whatever the mesh shows: these keywords drive sexual content.
@@ -318,6 +322,7 @@ class Outfit:
     men: str = ""                         # the same for a man's
     heel: float = 0.0                     # how far shoes lift the wearer
     skirt: coverage.Skirt | None = None   # what hangs between the legs; nothing if not measured
+    ube: bool = False                     # made for UBE's races only
 
     @property
     def key(self) -> str:
@@ -392,6 +397,7 @@ class Scan:
     homes: set[str] = field(default_factory=set)         # the families that are installed
     open_groin: set[str] = field(default_factory=set)    # plugins with an outfit that TNG is told is revealing
     body: str = ""               # the mod the female body comes from
+    ube_body: str = ""           # the same for UBE's, if there is anything to measure on it
     kid_installed: bool = False
     kid_files: int = 0
     kid_path: str = KID_FILE     # where the installed KID looks for the file this page writes
@@ -399,7 +405,7 @@ class Scan:
     problems: list[str] = field(default_factory=list)
     seconds: float = 0.0
     files: Files | None = field(default=None, repr=False)            # for the preview
-    figure: coverage.Body | None = field(default=None, repr=False)
+    figures: dict[bool, coverage.Body] = field(default_factory=dict, repr=False)  # by Outfit.ube
 
     def has(self, family: str) -> bool:
         return family in self.homes
@@ -457,12 +463,12 @@ def scan(inputs: list[Path]) -> Scan:
     for index, armor in enumerate(distribution.armors):
         if not armor.playable:
             continue
-        addons = _addons(armor, records)
+        addons, ube = _addons(armor, records)
         meshes = _meshes(addon.female for addon in addons)
         if not meshes:
             continue
         outfit = Outfit(armor, files.plugins.get(armor.key[1], (None, ""))[1], meshes, _meshes(a.male for a in addons),
-                        clothes=index in clothes)
+                        clothes=index in clothes, ube=ube)
         if MINOR.search(f"{armor.name}|{armor.editor_id}"):
             outfit.minor, outfit.note = True, _lazy("named for a child or teenager, never tagged")
         for key in armor.keywords:
@@ -489,9 +495,9 @@ def scan(inputs: list[Path]) -> Scan:
     found.outfits = [o for o in worn if not o.loose]
     loose = [o for o in worn if o.loose]
 
-    body = found.figure = _body(found, files)
-    if body:
-        meter = _Meter(body, files)
+    found.figures = _bodies(found, files, any(o.ube for o in worn))
+    if found.figures:
+        meter = _Meter(found.figures, files)
         families = [family for family in FAMILIES if found.has(family)]
         meter.measure([o for o in found.outfits if not o.note and not all(o.tagged(family) for family in families)])
         open_to = [o for o in found.outfits if o.measured and not o.genital_slot]
@@ -570,22 +576,25 @@ def _keyword_records(found: Scan, records: plugins.Records) -> None:
             found.refs[name] = f"0x{number:X}~{spelled.get(plugin, plugin)}"
 
 
-def _addons(armor: plugins.Armor, records: plugins.Records) -> list[plugins.Addon]:
-    """What humans wear for this item."""
+def _addons(armor: plugins.Armor, records: plugins.Records) -> tuple[list[plugins.Addon], bool]:
+    """What humans wear for this item, or if it has nothing for them, what UBE's races do; and
+    whether it is that. An item with both looks alike on both."""
     source = armor
     for _ in range(4):  # an enchanted copy may leave its looks to its template
         if source.addons or source.template not in records.armors:
             break
         source = records.armors[source.template]
-    addons = (records.addons.get(key) for key in source.addons)
-    return [addon for addon in addons if addon and HUMANS & set(addon.races)]
+    addons = [records.addons[key] for key in source.addons if key in records.addons]
+    humans = [addon for addon in addons if HUMANS & set(addon.races)]
+    ube = [] if humans else [addon for addon in addons if any(plugin == UBE for _, plugin in addon.races)]
+    return humans or ube, bool(ube)
 
 
 def _meshes(paths) -> list[str]:
     out = []
     for path in paths:
         rel = "meshes/" + path.replace("\\", "/").lower().strip("/").removeprefix("meshes/")
-        if path and not rel.startswith("meshes/actors/") and rel not in out:  # those are bodies, not clothes
+        if path and not rel.startswith(BODIES) and rel not in out:
             out.append(rel)
     return out
 
@@ -616,32 +625,38 @@ def _save_cache(body: str, meshes: dict) -> None:
         pass
 
 
-def _body(found: Scan, files: Files) -> coverage.Body | None:
-    source = files.mesh(BODY)
-    if not source:
+def _bodies(found: Scan, files: Files, ube: bool) -> dict[bool, coverage.Body]:
+    """The installed female body, and UBE's if there are outfits for it, by Outfit.ube. If only one
+    of them can be used, it stands in for the other: close enough for most outfits."""
+    out, there = {}, False
+    for own, path in ((False, BODY), (True, UBE_BODY)):
+        source = files.mesh(path) if ube or not own else None
+        if not source:
+            continue
+        there = True
+        try:
+            out[own] = coverage.Body(_read(source[0], path))
+        except (OSError, NifError) as error:
+            found.problems.append(_lazy("the female body of %(mod)s cannot be used: %(error)s", mod=source[1], error=error))
+        else:
+            setattr(found, "ube_body" if own else "body", source[1])
+    if not there:
         found.problems.append(_lazy("no female body found (%(body)s): nothing can be measured", body=BODY))
-        return None
-    try:
-        body = coverage.Body(_read(source[0], BODY))
-    except (OSError, NifError) as error:
-        found.problems.append(_lazy("the female body of %(mod)s cannot be used: %(error)s", mod=source[1], error=error))
-        return None
-    found.body = source[1]
-    return body
+    return {own: out.get(own) or out[not own] for own in (False, True)} if out else {}
 
 
 class _Meter:
     """Measures outfits; the same meshes only once, and the ones an earlier run measured not at all."""
 
-    def __init__(self, body: coverage.Body, files: Files):
-        self.body, self.files = body, files
-        self.cache, self.fresh = _load_cache(body.identity), {}
+    def __init__(self, bodies: dict[bool, coverage.Body], files: Files):
+        self.bodies, self.files = bodies, files
+        self.cache, self.fresh = _load_cache(bodies[False].identity), {}
 
     def save(self) -> None:
         """Keep the earlier measurements too: another profile, or a KID file taken out, needs them again."""
         merged = self.cache | self.fresh
         if merged != self.cache:
-            _save_cache(self.body.identity, merged if len(merged) < CACHE_SIZE else self.fresh)
+            _save_cache(self.bodies[False].identity, merged if len(merged) < CACHE_SIZE else self.fresh)
 
     def measure(self, outfits: list[Outfit]) -> None:
         """How much of a woman each outfit covers."""
@@ -683,28 +698,30 @@ class _Meter:
 
     def _run(self, kind: str, outfits: list[tuple[Outfit, list[str]]], work, apply, lost=lambda wearing: None) -> None:
         """Do `work` on every set of meshes once, and `apply` its result to the outfits made of them."""
-        jobs: dict[tuple[str, ...], list[Outfit]] = {}
+        jobs: dict[tuple[bool, tuple[str, ...]], list[Outfit]] = {}
         for outfit, meshes in outfits:
-            jobs.setdefault(tuple(meshes), []).append(outfit)
+            jobs.setdefault((outfit.ube, tuple(meshes)), []).append(outfit)
         waiting = []
-        for meshes, wearing in jobs.items():
+        for (ube, meshes), wearing in jobs.items():
             sources = self.files.sources(meshes)
             if not sources:
                 lost(wearing)
                 continue
-            identity = kind + "|".join(_identity(*source) for source in sources)
+            # The cache belongs to the other body, so what was measured on UBE's says so.
+            identity = (f"ube {self.bodies[ube].identity}:" if ube else "") + kind + "|".join(
+                _identity(*source) for source in sources)
             if identity in self.cache:
                 self.fresh[identity] = self.cache[identity]
                 apply(wearing, self.cache[identity])
             else:
-                waiting.append((identity, sources, wearing))
+                waiting.append((identity, sources, wearing, self.bodies[ube]))
         if not waiting:
             return
         started = shown = time.time()
         log.info("Measuring %d meshes. Later starts only measure what changed.", len(waiting))
         with ThreadPoolExecutor(max(2, min(8, (os.cpu_count() or 4) - 2))) as pool:
-            results = pool.map(lambda job: _try(work, self.body, job[1]), waiting)
-            for done, ((identity, _, wearing), result) in enumerate(zip(waiting, results), 1):
+            results = pool.map(lambda job: _try(work, job[3], job[1]), waiting)
+            for done, ((identity, _, wearing, _), result) in enumerate(zip(waiting, results), 1):
                 self.fresh[identity] = result
                 apply(wearing, result)
                 if time.time() - shown > 2:
@@ -784,13 +801,13 @@ def picture(outfit: Outfit, found: Scan) -> preview.Picture | str:
     """The outfit for the Preview tab, or why there is nothing to show."""
     if outfit.note:
         return _fmt("No preview: %(note)s.", note=outfit.note)
-    if not found.figure or not found.files:
+    if not found.figures or not found.files:
         return _("No preview: no female body was found to put it on.")
     sources = found.files.sources(outfit.meshes)
     if not sources:
         return _("No preview: its mesh is not in the load order.")
     try:
-        return preview.make(found.figure, [_read(*source) for source in sources], outfit.loose)
+        return preview.make(found.figures[outfit.ube], [_read(*source) for source in sources], outfit.loose)
     except (OSError, NifError) as error:
         return _fmt("No preview: %(error)s.", error=error)
 
@@ -1194,8 +1211,9 @@ def summarize(o: Outcome, found: Scan, seconds: float) -> list[str]:
     lines = [f"slsbPatcher {__version__}, armor keywords, {datetime.now():%Y-%m-%d %H:%M}", "", "SUMMARY"]
     lines.append(f"  Read {plural(found.plugins, 'plugin')} and {plural(found.kid_files, 'KID file')}: "
                  f"{plural(len(found.outfits), 'outfit')} for the female body slot.")
-    if found.body:
-        lines.append(f"  Measured on the body of {found.body}.")
+    if found.body or found.ube_body:
+        lines.append(f"  Measured on the body of {found.body or found.ube_body}"
+                     + (f", and outfits only for UBE on that of {found.ube_body}." if found.body and found.ube_body else "."))
     withheld = {name.lower() for name in o.options.withheld}
     for family in FAMILIES:
         if not found.has(family):
