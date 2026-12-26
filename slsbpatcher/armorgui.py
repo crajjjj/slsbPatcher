@@ -12,8 +12,12 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from . import armor, coverage, install, preview
-from .widgets import CHECKED, UNCHECKED, count, open_folder
+from . import armor, coverage, i18n, install, preview
+from .widgets import CHECKED, UNCHECKED, open_folder
+
+_ = i18n._
+_n = i18n._n
+_fmt = i18n._fmt
 
 FOUND_MAX = 300   # items with nothing to do that a search lists, and keywords
 MENU_ROWS = 26    # keywords below each other in a menu
@@ -53,18 +57,18 @@ class ArmorPage:
         lists.grid(row=1, column=0, sticky="nsew")
 
         self.outfits_label, self.outfits_tree = self._list(lists, 3, (
-            ("tick", "", 34, False, "center"), ("num", "", 40, False, "e"), ("name", "Item", 180, True, "w"),
-            ("plugin", "Plugin", 160, True, "w"), ("shows", "Measured", 150, True, "w"),
-            ("status", "Keywords it gets", 300, True, "w")), self.outfit_on, self.set_outfit)
+            ("tick", "", 34, False, "center"), ("num", "", 40, False, "e"), ("name", _("Item"), 180, True, "w"),
+            ("plugin", _("Plugin"), 160, True, "w"), ("shows", _("Measured"), 150, True, "w"),
+            ("status", _("Keywords it gets"), 300, True, "w")), self.outfit_on, self.set_outfit)
         self.outfits_tree.bind("<Button-3>", self._outfit_menu)
         self.plugins_label, self.plugins_tree = self._list(lists, 1, (
-            ("tick", "", 34, False, "center"), ("num", "", 40, False, "e"), ("name", "Plugin", 250, True, "w"),
-            ("mod", "Mod", 250, True, "w"), ("status", "What happens", 200, True, "w")), self.plugin_on, self.set_plugin)
+            ("tick", "", 34, False, "center"), ("num", "", 40, False, "e"), ("name", _("Plugin"), 250, True, "w"),
+            ("mod", _("Mod"), 250, True, "w"), ("status", _("What happens"), 200, True, "w")), self.plugin_on, self.set_plugin)
 
         right.columnconfigure(0, weight=1)
         right.rowconfigure(0, weight=1)
         self.tabs, self.report_text, self.changes_tree = app._result_tabs(right, (
-            ("#0", "What", 330, "w"), ("count", "Items", 60, "e"), ("detail", "Details", 300, "w")))
+            ("#0", _("What"), 330, "w"), ("count", _("Items"), 60, "e"), ("detail", _("Details"), 300, "w")))
         self.preview = PreviewTab(self, self.tabs)
         self.outfits_tree.bind("<<TreeviewSelect>>", self.preview.selected)
         self.outfits_tree.bind("<ButtonRelease-1>", self.preview.clicked)
@@ -115,18 +119,20 @@ class ArmorPage:
         tree.selection_set(key)
         menu = self.new_menu()
         if not outfit.minor:
-            menu.add_cascade(label="Keywords", menu=self.keyword_menu(outfit, menu))
+            menu.add_cascade(label=_("Keywords"), menu=self.keyword_menu(outfit, menu))
             menu.add_separator()
         sources = self.scanned.files.sources(outfit.meshes) if self.scanned.files else []
         for source, name in sources:
-            label = "Open mesh" if len(sources) == 1 else f"Open mesh {Path(name).name}"
+            label = _("Open mesh") if len(sources) == 1 else _fmt("Open mesh %(name)s", name=Path(name).name)
             if isinstance(source, Path):
                 menu.add_command(label=label, command=lambda path=source: self._open_mesh(path))
             else:
-                menu.add_command(label=f"{label} (packed in {source.path.name})", state="disabled")
-        menu.add_command(label=f"Copy {outfit.armor.form_id}", command=lambda: self._copy(outfit.armor.form_id))
+                menu.add_command(label=_fmt("%(label)s (packed in %(archive)s)", label=label, archive=source.path.name),
+                                 state="disabled")
+        menu.add_command(label=_fmt("Copy %(id)s", id=outfit.armor.form_id),
+                         command=lambda: self._copy(outfit.armor.form_id))
         if key in self.rows:
-            menu.add_command(label=f"Leave all of {outfit.armor.plugin} alone", command=lambda: (
+            menu.add_command(label=_fmt("Leave all of %(plugin)s alone", plugin=outfit.armor.plugin), command=lambda: (
                 self.set_plugin(outfit.armor.key[1], False), self.app._changed()))
         menu.tk_popup(event.x_root, event.y_root)
 
@@ -154,13 +160,14 @@ class ArmorPage:
                 tick = tk.BooleanVar(value=has or name in gets)
                 menu.ticks.append(tick)
                 inner.add_checkbutton(
-                    label=f"{name}  (has it)" if has else name, variable=tick, state="disabled" if has else "normal",
+                    label=_fmt("%(keyword)s  (has it)", keyword=name) if has else name, variable=tick,
+                    state="disabled" if has else "normal",
                     columnbreak=bool(row) and row % MENU_ROWS == 0, selectcolor=self.app.colors["text"],
                     command=lambda n=name, t=tick: self.pick(outfit.key, n, t.get()))
             menu.add_cascade(label=family, menu=inner)
-        menu.add_command(label="All keywords...", command=lambda: KeywordsDialog(self, outfit))
+        menu.add_command(label=_("All keywords..."), command=lambda: KeywordsDialog(self, outfit))
         menu.add_separator()
-        menu.add_command(label="Back to what was measured", state="normal" if outfit.key in self.by_hand else "disabled",
+        menu.add_command(label=_("Back to what was measured"), state="normal" if outfit.key in self.by_hand else "disabled",
                          command=lambda: self.set_by_hand(outfit.key, None))
         return menu
 
@@ -184,8 +191,8 @@ class ArmorPage:
             os.startfile(path)
         except (OSError, AttributeError):  # nothing is set to open .nif files
             open_folder(path)
-            self.app.status_var.set(f"No program is set to open .nif files, so here is the folder of {path.name}. "
-                                    "Set one (NifSkope, for example) in Windows with Open with.")
+            self.app.status_var.set(_fmt("No program is set to open .nif files, so here is the folder of %(name)s. "
+                                         "Set one (NifSkope, for example) in Windows with Open with.", name=path.name))
 
     def _copy(self, text: str) -> None:
         self.app.root.clipboard_clear()
@@ -201,8 +208,8 @@ class ArmorPage:
 
     def gets(self, key: str) -> str:
         """The keywords of a row, in words."""
-        keywords = ", ".join(self.rows[key][1]) or "none"
-        return f"{keywords}  (set by hand)" if key in self.by_hand else keywords
+        keywords = ", ".join(self.rows[key][1]) or _("none")
+        return _fmt("%(keywords)s  (set by hand)", keywords=keywords) if key in self.by_hand else keywords
 
     def options(self, dry_run: bool) -> armor.Options:
         app = self.app
@@ -238,7 +245,7 @@ class ArmorPage:
         state = app._clear(tree)
         shown, theirs = 0, set()
         for key, (outfit, keywords) in self.rows.items():
-            measured, status = armor.shows(outfit), self.gets(key)
+            measured, status = armor.shows(outfit, _fmt), self.gets(key)
             if not wanted(outfit.name, outfit.armor.plugin, measured, status):
                 continue
             shown += 1
@@ -246,7 +253,7 @@ class ArmorPage:
             on = self.outfit_on(key)
             tree.insert("", "end", iid=key, tags=("on" if on else "off",), values=(
                 CHECKED if on else UNCHECKED, shown, outfit.name, outfit.armor.plugin, measured,
-                status if on else "left alone"))
+                status if on else _("left alone")))
         if needle:  # a search also answers "why does this one get nothing?"
             for outfit in self._all():
                 if outfit.key in self.rows or not wanted(outfit.name, outfit.armor.plugin):
@@ -255,11 +262,12 @@ class ArmorPage:
                 if shown > len(self.rows) + FOUND_MAX:
                     break
                 tree.insert("", "end", iid=outfit.key, tags=("off",), values=(
-                    "", shown, outfit.name, outfit.armor.plugin, armor.shows(outfit), self.why_not(outfit)))
+                    "", shown, outfit.name, outfit.armor.plugin, armor.shows(outfit, _fmt), self.why_not(outfit)))
         app._restore(tree, state)
         app._heading_tick(tree, self.outfit_on)
         ticked = sum(map(self.outfit_on, self.rows))
-        self.outfits_label.configure(text=f"Items that get keywords  ({ticked} of {len(self.rows)} ticked)")
+        self.outfits_label.configure(text=_fmt("Items that get keywords  (%(on)d of %(total)d ticked)",
+                                               on=ticked, total=len(self.rows)))
 
         tree = self.plugins_tree
         state = app._clear(tree)
@@ -273,23 +281,25 @@ class ArmorPage:
             on = self.plugin_on(plugin)
             tree.insert("", "end", iid=plugin, tags=("on" if on else "off",), values=(
                 CHECKED if on else UNCHECKED, shown, outfit.armor.plugin, outfit.mod,
-                f"{tagged} of {count(len(keys), 'item')} tagged" if on else "left alone"))
+                _fmt("%(tagged)d of %(items)s tagged", tagged=tagged,
+                     items=_fmt(_n("%(n)d item", "%(n)d items", len(keys)), n=len(keys))) if on else _("left alone")))
         app._restore(tree, state)
         app._heading_tick(tree, self.plugin_on)
         ticked = sum(map(self.plugin_on, self.plugins))
-        self.plugins_label.configure(text=f"Their plugins  ({ticked} of {len(self.plugins)} ticked)")
+        self.plugins_label.configure(text=_fmt("Their plugins  (%(on)d of %(total)d ticked)",
+                                               on=ticked, total=len(self.plugins)))
         self.preview.refresh()
 
     def why_not(self, outfit: armor.Outfit) -> str:
         if outfit.tags:
-            return f"left as it is, has {', '.join(sorted(outfit.tags))}"
+            return _fmt("left as it is, has %(keywords)s", keywords=", ".join(sorted(outfit.tags)))
         if outfit.note:
-            return "nothing"
+            return _("nothing")
         if outfit.loose:
-            return "nothing; right-click to pick keywords"
+            return _("nothing; right-click to pick keywords")
         if outfit.bare() or any(outfit.opens):
-            return "nothing, turned off in the options"
-        return "nothing, a covering outfit needs none"
+            return _("nothing, turned off in the options")
+        return _("nothing, a covering outfit needs none")
 
     # ------------------------------------------------------------------ results
 
@@ -307,62 +317,70 @@ class ArmorPage:
         tree = self.changes_tree
         tree.delete(*tree.get_children())
         if o.decisions:
-            top = tree.insert("", "end", open=True, text="By keyword")
+            top = tree.insert("", "end", open=True, text=_("By keyword"))
             for keyword, items in armor.by_keyword(o.decisions):
                 node = tree.insert(top, "end", text=keyword, values=(len(items), ""))
                 for d in items:
                     tree.insert(node, "end", text=d.outfit.name, values=("", d.outfit.armor.plugin))
-            top = tree.insert("", "end", open=True, text="By plugin")
+            top = tree.insert("", "end", open=True, text=_("By plugin"))
             for plugin, items in armor.by_plugin(o.decisions):
                 node = tree.insert(top, "end", text=plugin, values=(len(items), items[0].outfit.mod))
                 for d in items:
                     outfit = d.outfit
                     item = tree.insert(node, "end", text=outfit.name, values=("", ", ".join(d.keywords)))
                     for region, share in (outfit.shares or {}).items():
-                        tree.insert(item, "end", text=region, values=("", f"{share:.0%} covered"))
+                        tree.insert(item, "end", text=armor.region_word(region, _fmt),
+                                    values=("", _fmt("%(share).0f%% covered", share=share * 100)))
         else:
-            tree.insert("", "end", text="Nothing to tag", values=("", "every outfit that shows skin has its keywords"))
+            tree.insert("", "end", text=_("Nothing to tag"),
+                        values=("", _("every outfit that shows skin has its keywords")))
         if o.left_alone:
-            node = tree.insert("", "end", text="Left alone, unticked", values=(len(o.left_alone), ""))
+            node = tree.insert("", "end", text=_("Left alone, unticked"), values=(len(o.left_alone), ""))
             for outfit in o.left_alone:
                 tree.insert(node, "end", text=outfit.name, values=("", outfit.armor.plugin))
         unmeasured = armor.not_measured(self.scanned) if self.scanned else {}
         if unmeasured:
-            node = tree.insert("", "end", text="Not measured", values=(sum(map(len, unmeasured.values())), ""))
+            node = tree.insert("", "end", text=_("Not measured"), values=(sum(map(len, unmeasured.values())), ""))
             for note, outfits in sorted(unmeasured.items()):
-                why = tree.insert(node, "end", text=note, values=(len(outfits), ""))
+                why = tree.insert(node, "end", text=armor.note_word(note, _fmt), values=(len(outfits), ""))
                 for outfit in outfits:
                     tree.insert(why, "end", text=outfit.name, values=("", outfit.armor.plugin))
         if o.problems:
-            node = tree.insert("", "end", open=True, text="Problems", values=(len(o.problems), ""))
+            node = tree.insert("", "end", open=True, text=_("Problems"), values=(len(o.problems), ""))
             for problem in o.problems:
-                tree.insert(node, "end", text=problem)
+                tree.insert(node, "end", text=armor.problem_word(problem, _fmt))
 
     def after_preview(self, o: armor.Outcome) -> tuple[str, str]:
         """The status line and the Run button's text."""
-        text = f"Preview: {count(len(o.decisions), 'item')} to tag" if o.decisions else "Preview: nothing to tag"
+        text = (_fmt("Preview: %(items)s to tag",
+                     items=_fmt(_n("%(n)d item", "%(n)d items", len(o.decisions)), n=len(o.decisions)))
+                if o.decisions else _("Preview: nothing to tag"))
         if o.left_alone:
-            text += f", {len(o.left_alone)} left alone"
-        text += ". Tick or untick, then press Run."
+            text += _fmt(", %(n)d left alone", n=len(o.left_alone))
+        text += _(". Tick or untick, then press Run.")
         if o.problems:
-            text += f" {count(len(o.problems), 'problem')} in the report."
-        return text, "Run" if o.decisions else "Run (nothing to write)"
+            text += " " + _fmt("%(problems)s in the report.",
+                               problems=_fmt(_n("%(n)d problem", "%(n)d problems", len(o.problems)), n=len(o.problems)))
+        return text, _("Run") if o.decisions else _("Run (nothing to write)")
 
     def after_run(self, o: armor.Outcome) -> tuple[str, str]:
         instance = install.mo2()
         if not o.out:
-            text = "Nothing to write."
+            text = _("Nothing to write.")
         elif not o.written:
-            text = f"Nothing to tag: removed the earlier {armor.KID_FILE} from {o.out}."
+            text = _fmt("Nothing to tag: removed the earlier %(file)s from %(out)s.", file=armor.KID_FILE, out=o.out)
         elif instance and o.out.parent == instance.mods.resolve():
-            text = (f"Tagged {count(len(o.decisions), 'item')} in the mod \"{o.out.name}\". Close slsbPatcher so MO2 picks "
-                    "it up; KID gives out the keywords when the game starts.")
+            text = _fmt("Tagged %(items)s in the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up; KID gives "
+                        "out the keywords when the game starts.",
+                        items=_fmt(_n("%(n)d item", "%(n)d items", len(o.decisions)), n=len(o.decisions)),
+                        mod=o.out.name)
         else:
-            text = (f"Wrote {armor.KID_FILE} to {o.out}. Install that folder as a mod; KID gives out the keywords when "
-                    "the game starts.")
+            text = _fmt("Wrote %(file)s to %(out)s. Install that folder as a mod; KID gives out the keywords when "
+                        "the game starts.", file=armor.KID_FILE, out=o.out)
         if o.problems:
-            text += f" {count(len(o.problems), 'problem')} in the report."
-        return text, "Done. Run again"
+            text += " " + _fmt("%(problems)s in the report.",
+                               problems=_fmt(_n("%(n)d problem", "%(n)d problems", len(o.problems)), n=len(o.problems)))
+        return text, _("Done. Run again")
 
     def remember(self) -> dict:
         return {"armor_keywords_off": sorted(self.withheld), "armor_by_hand": self.by_hand,
@@ -386,8 +404,8 @@ class KeywordList(ttk.Frame):
                 for name in armor.decide(outfit, self.found, options):
                     self.items[name.lower()] = self.items.get(name.lower(), 0) + 1
         self.tree = page.app._tree(self, (
-            ("tick", "", 34, False, "center"), ("name", "Keyword", 210, True, "w"), ("when", "When", 330, True, "w"),
-            ("items", "Items", 130, False, "w")))
+            ("tick", "", 34, False, "center"), ("name", _("Keyword"), 210, True, "w"),
+            ("when", _("When"), 330, True, "w"), ("items", _("Items"), 130, False, "w")))
         self.tree.configure(height=12)
         self.tree.tag_configure("off", foreground=page.app.colors["off"])
         self.tree.tag_configure("on", foreground=page.app.colors["text"])
@@ -417,14 +435,19 @@ class KeywordList(ttk.Frame):
             on = sum(name not in self.off for name in names)
             there = not self.found or self.found.has(family)
             self.tree.insert("", "end", iid=family, tags=("on" if on else "off", "mod"), values=(
-                CHECKED if on else UNCHECKED, family, f"{on} of {count(len(names), 'keyword')} given out",
-                "" if there else "not installed"))
+                CHECKED if on else UNCHECKED, family,
+                _fmt("%(on)d of %(keywords)s given out", on=on,
+                     keywords=_fmt(_n("%(n)d keyword", "%(n)d keywords", len(names)), n=len(names))),
+                "" if there else _("not installed")))
             for name, when in keywords:
                 on = name not in self.off
                 items = "" if not self.found or not there else (
-                    count(self.items.get(name.lower(), 0), "item") if name.lower() in self.found.keywords else "not installed")
+                    _fmt(_n("%(n)d item", "%(n)d items", self.items.get(name.lower(), 0)),
+                         n=self.items.get(name.lower(), 0))
+                    if name.lower() in self.found.keywords else _("not installed"))
                 self.tree.insert("", "end", iid=name, tags=("on" if on else "off",),
-                                 values=(CHECKED if on else UNCHECKED, f"      {name}", when, items))
+                                 values=(CHECKED if on else UNCHECKED, f"      {name}",
+                                         armor.keyword_when(when, _fmt), items))
         self.tree.selection_set(chosen)
         self.tree.yview_moveto(at)
 
@@ -447,7 +470,7 @@ class KeywordsDialog(tk.Toplevel):
         self.names, self.ours = ours + rest, len(ours)
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self._fill())
-        self.title(f"Keywords of {outfit.name}")
+        self.title(_fmt("Keywords of %(name)s", name=outfit.name))
         self.transient(app.root)
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -458,15 +481,16 @@ class KeywordsDialog(tk.Toplevel):
         body.rowconfigure(1, weight=1)
         top = ttk.Frame(body)
         top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
-        ttk.Label(top, style="Muted.TLabel", justify="left", wraplength=600, text=(
-            f"{outfit.armor.form_id}\nTick what this item should get. What it has from its own mod or another KID file "
-            "cannot be taken away. A search looks through every keyword in the load order.")).pack(anchor="w")
+        ttk.Label(top, style="Muted.TLabel", justify="left", wraplength=600, text=_fmt(
+            "%(id)s\nTick what this item should get. What it has from its own mod or another KID file "
+            "cannot be taken away. A search looks through every keyword in the load order.",
+            id=outfit.armor.form_id)).pack(anchor="w")
         search = ttk.Frame(top)
         search.pack(anchor="w", pady=(8, 0))
         entry = ttk.Entry(search, textvariable=self.search_var, width=40)
         entry.pack(side="left", ipady=2)
         ttk.Label(search, text=" ⌕", font=("Segoe UI", 12)).pack(side="left")
-        self.tree = app._tree(body, (("tick", "", 34, False, "center"), ("name", "Keyword", 300, True, "w"),
+        self.tree = app._tree(body, (("tick", "", 34, False, "center"), ("name", _("Keyword"), 300, True, "w"),
                                      ("state", "", 260, True, "w")))
         self.tree.tag_configure("off", foreground=app.colors["off"])
         self.tree.tag_configure("on", foreground=app.colors["text"])
@@ -477,8 +501,8 @@ class KeywordsDialog(tk.Toplevel):
         footer.grid(row=1, column=0, sticky="ew")
         self.count = ttk.Label(footer, style="Muted.TLabel")
         self.count.pack(side="left")
-        ttk.Button(footer, text="Cancel", command=self.destroy, width=12).pack(side="right")
-        ttk.Button(footer, text="OK", command=self.ok, width=12).pack(side="right", padx=(0, 6))
+        ttk.Button(footer, text=_("Cancel"), command=self.destroy, width=12).pack(side="right")
+        ttk.Button(footer, text=_("OK"), command=self.ok, width=12).pack(side="right", padx=(0, 6))
         self._fill()
         self.minsize(520, 380)
         self.geometry(f"700x640+{app.root.winfo_rootx() + 80}+{max(app.root.winfo_rooty() + 40, 20)}")
@@ -497,15 +521,15 @@ class KeywordsDialog(tk.Toplevel):
         names = [name for name in (self.names if needle else self.names[:self.ours]) if needle in name.lower()]
         for name in names[:FOUND_MAX]:
             has, on, by_hand = name.lower() in sources, name in gets, name.lower() in hand
-            state = (f"has it, from {sources[name.lower()]}" if has else
-                     ("by hand" if on else "taken off by hand") if by_hand else "measured" if on else "")
+            state = (_fmt("has it, from %(source)s", source=sources[name.lower()]) if has else
+                     (_("by hand") if on else _("taken off by hand")) if by_hand else _("measured") if on else "")
             self.tree.insert("", "end", iid=name, tags=("on" if on or has else "off",),
                              values=(CHECKED if on or has else UNCHECKED, name, state))
         self.tree.selection_set([name for name in chosen if self.tree.exists(name)])
         self.tree.yview_moveto(at)
-        text = f"Gets {count(len(gets), 'keyword')}"
+        text = _fmt("Gets %(keywords)s", keywords=_fmt(_n("%(n)d keyword", "%(n)d keywords", len(gets)), n=len(gets)))
         if len(names) > FOUND_MAX:
-            text += f"; showing {FOUND_MAX} of {len(names)}, search for more"
+            text += _fmt("; showing %(shown)d of %(total)d, search for more", shown=FOUND_MAX, total=len(names))
         self.count.configure(text=text)
 
     def _click(self, event) -> None:
@@ -526,13 +550,12 @@ class KeywordsDialog(tk.Toplevel):
 class PreviewTab:
     """The outfit clicked, on a plain figure from two opposite sides, with the spots measured on it."""
 
-    EMPTY = "Click an outfit on the left to see it here."
-    SIDES = {0: "front", 90: "right side", 180: "back", 270: "left side"}
+    EMPTY = "Click an outfit on the left to see it here."  # msgid; the text shown is translated
 
     def __init__(self, page: ArmorPage, tabs: ttk.Notebook):
         self.page, self.app, self.tabs = page, page.app, tabs
         self.key = ""                                   # the outfit shown
-        self.picture: preview.Picture | str = self.EMPTY  # or why there is none
+        self.picture: preview.Picture | str = _("Click an outfit on the left to see it here.")  # or why there is none
         self.turn = self.tilt = 0.0                      # degrees; tilt is up to 90 above, down to -90 below
         self.images: list[tk.PhotoImage] = []           # Tk shows an image only as long as somebody holds it
         self._load_job = self._draw_job = None
@@ -557,7 +580,8 @@ class PreviewTab:
         self.shares = {}
         for column, region in enumerate(coverage.REGIONS):
             shares.columnconfigure(column, weight=1, uniform="shares")
-            ttk.Label(shares, text=region, style="Muted.TLabel").grid(row=0, column=column)
+            ttk.Label(shares, text=armor.region_word(region, _fmt), style="Muted.TLabel").grid(
+                row=0, column=column)
             self.shares[region] = ttk.Label(shares)
             self.shares[region].grid(row=1, column=column)
         self.legend = ttk.Label(frame, style="Muted.TLabel")
@@ -569,18 +593,18 @@ class PreviewTab:
                                      ("▶", 3, lambda: self.turn_to(self.turn + 30, self.tilt)),
                                      ("▲", 3, lambda: self.turn_to(self.turn, self.tilt + 30)),
                                      ("▼", 3, lambda: self.turn_to(self.turn, self.tilt - 30)),
-                                     ("Front and back", 0, lambda: self.turn_to(0, 0)),
-                                     ("Sides", 0, lambda: self.turn_to(90, 0))):
+                                     (_("Front and back"), 0, lambda: self.turn_to(0, 0)),
+                                     (_("Sides"), 0, lambda: self.turn_to(90, 0))):
             button = ttk.Button(buttons, text=text, command=command)
             if width:
                 button.configure(width=width)
             button.pack(side="left", padx=(0, 6))
         self.ticked = tk.BooleanVar()
-        self.tick = ttk.Checkbutton(buttons, text="Give it these keywords", variable=self.ticked, command=self._tick)
+        self.tick = ttk.Checkbutton(buttons, text=_("Give it these keywords"), variable=self.ticked, command=self._tick)
         self.tick.pack(side="right")
-        self.pick = ttk.Button(buttons, text="Keywords ▾", command=self._pick)
+        self.pick = ttk.Button(buttons, text=_("Keywords ▼"), command=self._pick)
         self.pick.pack(side="right", padx=(0, 10))
-        tabs.add(frame, text="Preview")
+        tabs.add(frame, text=_("Preview"))
         self.refresh()
 
     # ---- what is shown
@@ -601,7 +625,7 @@ class PreviewTab:
 
     def forget(self) -> None:
         """Another scan: the outfit shown may look different now, or be gone."""
-        self.picture = self.EMPTY
+        self.picture = _("Click an outfit on the left to see it here.")
         if self.page.outfit(self.key):
             self._load()
         else:
@@ -611,7 +635,7 @@ class PreviewTab:
     def _load(self) -> None:
         self._load_job = None
         outfit = self.page.outfit(self.key)
-        self.picture = armor.picture(outfit, self.page.scanned) if outfit else self.EMPTY
+        self.picture = armor.picture(outfit, self.page.scanned) if outfit else _("Click an outfit on the left to see it here.")
         self.refresh()
         self.redraw()
 
@@ -620,10 +644,10 @@ class PreviewTab:
         outfit = self.page.outfit(self.key)
         drawn = isinstance(self.picture, preview.Picture)
         row = self.page.rows.get(self.key)
-        self.title.configure(text=outfit.name if outfit else "Preview")
+        self.title.configure(text=outfit.name if outfit else _("Preview"))
         self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}\n" + (
-            f"{armor.shows(outfit)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
-            + (f"\n{armor.groin_words(outfit)}" if armor.groin_words(outfit) else ""))
+            f"{armor.shows(outfit, _fmt)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
+            + (f"\n{armor.groin_words(outfit, _fmt)}" if armor.groin_words(outfit, _fmt) else ""))
         self.pick.configure(state="normal" if outfit and not outfit.minor else "disabled")
         self.ticked.set(bool(row) and self.page.outfit_on(self.key))
         self.tick.configure(state="normal" if row else "disabled")
@@ -631,10 +655,12 @@ class PreviewTab:
         if drawn:
             measured = self.picture.look.measured
             values = measured.cloth if outfit and outfit.loose else measured.covered
-            legend = "Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt."
+            legend = _("Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt.")
             hidden = self.picture.look.see_through
             if hidden:
-                legend += f" {count(hidden, 'see-through part')} not drawn."
+                legend += " " + _fmt("%(parts)s not drawn.",
+                                     parts=_fmt(_n("%(n)d see-through part", "%(n)d see-through parts", hidden),
+                                                n=hidden))
         for region, label in self.shares.items():
             label.configure(text=f"{values[region]:.0%}" if drawn else "",
                             style="Warn.TLabel" if drawn and values[region] < coverage.BARE_BELOW else "TLabel")
@@ -664,8 +690,8 @@ class PreviewTab:
             self.turn_to(turn + (x - event.x) * 0.7, tilt + (event.y - y) * 0.5)
 
     def _seen_from(self, turn: float) -> str:
-        side = self.SIDES.get(round(turn) % 360, "")
-        height = "from above" if self.tilt >= 15 else "from below" if self.tilt <= -15 else ""
+        side = {0: _("front"), 90: _("right side"), 180: _("back"), 270: _("left side")}.get(round(turn) % 360, "")
+        height = _("from above") if self.tilt >= 15 else _("from below") if self.tilt <= -15 else ""
         return ", ".join(word for word in (side, height) if word)
 
     def redraw(self) -> None:

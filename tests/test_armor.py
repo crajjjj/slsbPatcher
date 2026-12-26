@@ -12,7 +12,7 @@ from unittest import mock
 
 import numpy as np
 
-from slsbpatcher import armor, bsa, coverage, engine, install, kid, nif, plugins, preview
+from slsbpatcher import armor, bsa, coverage, engine, i18n, install, kid, nif, plugins, preview
 
 BODY_TEXTURE = r"textures\actors\character\female\femalebody_1.dds"
 
@@ -651,6 +651,10 @@ class LoadOrderTests(unittest.TestCase):
 
     def options(self, out="out", **more):
         return armor.Options([self.data], Path(self.tmp.name, out), **more)
+
+    def setUp(self):
+        # The tests assert English text, while the machine they run on may be Chinese.
+        i18n.install_locale("en")
 
     def decided(self, **more):
         outcome = armor.execute(self.options(dry_run=True, **more), self.found)

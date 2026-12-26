@@ -1,0 +1,2071 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: slsbPatcher 0.4.3\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: slsbpatcher/console.py:35
+#, python-format
+msgid ""
+"\n"
+"Press Enter to close this window."
+msgstr ""
+
+#: slsbpatcher/gui.py:1525
+#, python-format
+msgid ""
+"\n"
+"This pack already has a registry. Leaving any animation out re-converts it: a new registry replaces that one, keeping its pack hash and scene ids when its project is installed with it."
+msgstr ""
+
+#: argparse
+#, python-format
+msgid " (default: %(default)s)"
+msgstr ""
+
+#: slsbpatcher/install.py:89
+#, python-format
+msgid " (started from MO2)"
+msgstr ""
+
+#: slsbpatcher/armor.py:950
+#, python-format
+msgid " and "
+msgstr ""
+
+#: slsbpatcher/armor.py:941
+#, python-format
+msgid " on men"
+msgstr ""
+
+#: slsbpatcher/armor.py:941
+#, python-format
+msgid " on women"
+msgstr ""
+
+#: slsbpatcher/gui.py:1115
+#, python-format
+msgid "%(count)s to convert"
+msgstr ""
+
+#: slsbpatcher/gui.py:1113
+#, python-format
+msgid "%(count)s to patch"
+msgstr ""
+
+#: slsbpatcher/gui.py:1576
+#, python-format
+msgid "%(done)d of %(total)d converted, %(left)d left out"
+msgstr ""
+
+#: slsbpatcher/scenebuilder.py:50
+#, python-format
+msgid "%(exe)s not found. Put it in %(folder)s, pass --scene-builder, or set SLSB_CLI."
+msgstr ""
+
+#: slsbpatcher/install.py:95
+#, python-format
+msgid "%(head)s and writes into %(where)s, where MO2 sends this executable's files (MO2: Executables, \"Create files in mod instead of overwrite\"). After a run, close slsbPatcher."
+msgstr ""
+
+#: slsbpatcher/install.py:98
+#, python-format
+msgid "%(head)s and writes the mod \"%(mod)s\". After a run, close slsbPatcher; MO2 then lists that mod. Enable it and keep it at the bottom."
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "%(heading)s:"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:484
+#, python-format
+msgid ""
+"%(id)s\n"
+"Tick what this item should get. What it has from its own mod or another KID file cannot be taken away. A search looks through every keyword in the load order."
+msgstr ""
+
+#: slsbpatcher/gui.py:568
+#, python-format
+msgid ""
+"%(installed)s\n"
+"Settings: %(settings)s\n"
+"Log: %(log)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:923
+#: slsbpatcher/armor.py:919
+#, python-format
+msgid "%(item)s: %(note)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:911
+#, python-format
+msgid "%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:163
+#, python-format
+msgid "%(keyword)s  (has it)"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:212
+#, python-format
+msgid "%(keywords)s  (set by hand)"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:130
+#, python-format
+msgid "%(label)s (packed in %(archive)s)"
+msgstr ""
+
+#: slsbpatcher/gui.py:128
+#, python-format
+msgid "%(lines)d (%(adds)d+ %(removes)d-)"
+msgstr ""
+
+#: slsbpatcher/gui.py:980
+#, python-format
+msgid "%(missing)d of %(total)d animations in no registry"
+msgstr ""
+
+#: slsbpatcher/gui.py:760
+#, python-format
+msgid "%(n)d animation"
+msgid_plural "%(n)d animations"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/gui.py:140
+#, python-format
+msgid "%(n)d enabled mod"
+msgid_plural "%(n)d enabled mods"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/gui.py:105
+#, python-format
+msgid "%(n)d file"
+msgid_plural "%(n)d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armorgui.py:356
+#: slsbpatcher/armorgui.py:445
+#: slsbpatcher/armorgui.py:375
+#: slsbpatcher/armorgui.py:285
+#, python-format
+msgid "%(n)d item"
+msgid_plural "%(n)d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armorgui.py:530
+#: slsbpatcher/armorgui.py:440
+#, python-format
+msgid "%(n)d keyword"
+msgid_plural "%(n)d keywords"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/gui.py:1118
+#, python-format
+msgid "%(n)d left alone"
+msgstr ""
+
+#: slsbpatcher/gui.py:101
+#, python-format
+msgid "%(n)d pack"
+msgid_plural "%(n)d packs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armorgui.py:363
+#: slsbpatcher/armorgui.py:382
+#: slsbpatcher/gui.py:109
+#, python-format
+msgid "%(n)d problem"
+msgid_plural "%(n)d problems"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/gui.py:97
+#, python-format
+msgid "%(n)d registry"
+msgid_plural "%(n)d registries"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/gui.py:93
+#, python-format
+msgid "%(n)d scene"
+msgid_plural "%(n)d scenes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armorgui.py:662
+#, python-format
+msgid "%(n)d see-through part"
+msgid_plural "%(n)d see-through parts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armor.py:876
+#, python-format
+msgid "%(names)s and %(count)s more"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:439
+#, python-format
+msgid "%(on)d of %(keywords)s given out"
+msgstr ""
+
+#: slsbpatcher/cli.py:120
+#, python-format
+msgid "%(option)s does nothing %(direction)s --armor"
+msgstr ""
+
+#: slsbpatcher/engine.py:372
+#, python-format
+msgid "%(out)s is in the game's Data folder: under MO2, writing there changes other mods' files. Pick a mod folder, or leave the output folder unset so it follows MO2"
+msgstr ""
+
+#: slsbpatcher/engine.py:374
+#, python-format
+msgid "%(out)s is not empty and is not an slsbPatcher output; pick another output folder"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:661
+#, python-format
+msgid "%(parts)s not drawn."
+msgstr ""
+
+#: slsbpatcher/gui.py:882
+#, python-format
+msgid "%(path)s (MO2, profile %(profile)s)"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:362
+#: slsbpatcher/armorgui.py:381
+#: slsbpatcher/gui.py:1122
+#: slsbpatcher/gui.py:1144
+#, python-format
+msgid "%(problems)s in the report."
+msgstr ""
+
+#: argparse
+#, python-format
+msgid ""
+"%(prog)s: error: %(message)s\n"
+""
+msgstr ""
+
+#: slsbpatcher/gui.py:1029
+#, python-format
+msgid ""
+"%(refusal)s.\n"
+"\n"
+"Change the output folder in Menu > Options."
+msgstr ""
+
+#: slsbpatcher/armor.py:943
+#, python-format
+msgid "%(regions)s bare"
+msgstr ""
+
+#: slsbpatcher/gui.py:962
+#, python-format
+msgid "%(scenes)s, %(module)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:333
+#, python-format
+msgid "%(share).0f%% covered"
+msgstr ""
+
+#: slsbpatcher/gui.py:795
+#, python-format
+msgid "%(status)s; %(n)d animation in no registry"
+msgid_plural "%(status)s; %(n)d animations in no registry"
+msgstr[0] ""
+msgstr[1] ""
+
+#: slsbpatcher/armorgui.py:284
+#, python-format
+msgid "%(tagged)d of %(items)s tagged"
+msgstr ""
+
+#: slsbpatcher/cli.py:22
+#, python-format
+msgid "%(text)r is not a keyword that is given out by measuring"
+msgstr ""
+
+#: slsbpatcher/cli.py:32
+#, python-format
+msgid "%(text)r is not written like 0x800~Plugin.esp=KEYWORD"
+msgstr ""
+
+#: slsbpatcher/gui.py:847
+#: slsbpatcher/gui.py:865
+#, python-format
+msgid "%(what)s  (%(on)d of %(total)d ticked)"
+msgstr ""
+
+#: slsbpatcher/armor.py:950
+#: slsbpatcher/gui.py:114
+#, python-format
+msgid ", "
+msgstr ""
+
+#: slsbpatcher/gui.py:759
+#, python-format
+msgid ", %(animations)s left out"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:359
+#, python-format
+msgid ", %(n)d left alone"
+msgstr ""
+
+#: slsbpatcher/gui.py:923
+#, python-format
+msgid ", %(n)d placed"
+msgstr ""
+
+#: slsbpatcher/gui.py:740
+#, python-format
+msgid ", %(scenes)s placed"
+msgstr ""
+
+#: slsbpatcher/gui.py:924
+#, python-format
+msgid ", and its project"
+msgstr ""
+
+#: slsbpatcher/armor.py:935
+#, python-format
+msgid ", covers %(regions)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:940
+#, python-format
+msgid ", not %(regions)s"
+msgstr ""
+
+#: slsbpatcher/engine.py:376
+#, python-format
+msgid ", or an empty mod in MO2 (Executables, slsbPatcher, \"Create files in mod instead of overwrite\")"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:360
+#, python-format
+msgid ". Tick or untick, then press Run."
+msgstr ""
+
+#: slsbpatcher/gui.py:770
+#, python-format
+msgid "; drops %(scenes)s not in the SLAL json"
+msgstr ""
+
+#: slsbpatcher/armor.py:941
+#, python-format
+msgid "; open from below"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:532
+#, python-format
+msgid "; showing %(shown)d of %(total)d, search for more"
+msgstr ""
+
+#: slsbpatcher/armor.py:811
+#, python-format
+msgid "a bra that leaves the chest bare"
+msgstr ""
+
+#: slsbpatcher/gui.py:1447
+#, python-format
+msgid "A folder of *.slsb.json from an earlier conversion"
+msgstr ""
+
+#: slsbpatcher/gui.py:1424
+#, python-format
+msgid "A folder of SLATE action logs"
+msgstr ""
+
+#: slsbpatcher/armor.py:821
+#, python-format
+msgid "a leotard: covers chest, belly and groin, not the butt and the thighs"
+msgstr ""
+
+#: slsbpatcher/armor.py:824
+#, python-format
+msgid "a separate bra"
+msgstr ""
+
+#: slsbpatcher/armor.py:935
+#, python-format
+msgid "a separate piece"
+msgstr ""
+
+#: slsbpatcher/armor.py:834
+#, python-format
+msgid "a separate piece that covers the belly"
+msgstr ""
+
+#: slsbpatcher/armor.py:833
+#, python-format
+msgid "a separate piece that covers the chest"
+msgstr ""
+
+#: slsbpatcher/armor.py:836
+#, python-format
+msgid "a separate piece that covers the groin"
+msgstr ""
+
+#: slsbpatcher/armor.py:830
+#, python-format
+msgid "a separate piece that covers the groin under such an outfit"
+msgstr ""
+
+#: slsbpatcher/armor.py:835
+#, python-format
+msgid "a separate piece that covers the waist"
+msgstr ""
+
+#: slsbpatcher/armor.py:823
+#, python-format
+msgid "a separate thong"
+msgstr ""
+
+#: slsbpatcher/armor.py:840
+#, python-format
+msgid "a skirt that leaves the thighs bare"
+msgstr ""
+
+#: slsbpatcher/gui.py:270
+#, python-format
+msgid "About"
+msgstr ""
+
+#: slsbpatcher/gui.py:543
+#, python-format
+msgid "About slsbPatcher"
+msgstr ""
+
+#: slsbpatcher/gui.py:1282
+#, python-format
+msgid "Add file..."
+msgstr ""
+
+#: slsbpatcher/gui.py:1266
+#: slsbpatcher/gui.py:1282
+#: slsbpatcher/gui.py:1316
+#, python-format
+msgid "Add folder..."
+msgstr ""
+
+#: slsbpatcher/gui.py:330
+#, python-format
+msgid "Added"
+msgstr ""
+
+#: slsbpatcher/gui.py:1463
+#, python-format
+msgid "All"
+msgstr ""
+
+#: slsbpatcher/armor.py:943
+#, python-format
+msgid "all bare"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:168
+#, python-format
+msgid "All keywords..."
+msgstr ""
+
+#: slsbpatcher/gui.py:1346
+#, python-format
+msgid "Also pack it into a .zip beside the folder"
+msgstr ""
+
+#: slsbpatcher/cli.py:58
+#, python-format
+msgid "also pack the output folder into a .zip beside it"
+msgstr ""
+
+#: slsbpatcher/gui.py:1269
+#, python-format
+msgid "An MO2 instance or profile folder (an instance follows the profile MO2 has selected), a Data folder, or a folder of extracted SLAL packs. A lower row wins over the rows above it."
+msgstr ""
+
+#: slsbpatcher/gui.py:1389
+#, python-format
+msgid "An MO2 instance or profile folder, a Data folder, or a folder of SLAL packs"
+msgstr ""
+
+#: slsbpatcher/cli.py:52
+#, python-format
+msgid "an MO2 profile or instance folder, a Data folder, or a folder of extracted packs. Several are layered, the last one winning. Installed as a mod in MO2, the default is that MO2 with its selected profile."
+msgstr ""
+
+#: slsbpatcher/gui.py:1532
+#, python-format
+msgid "Animation"
+msgstr ""
+
+#: slsbpatcher/gui.py:305
+#, python-format
+msgid "Animations"
+msgstr ""
+
+#: slsbpatcher/gui.py:1512
+#, python-format
+msgid "Animations of %(name)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:811
+#, python-format
+msgid "applied when patching"
+msgstr ""
+
+#: slsbpatcher/gui.py:809
+#, python-format
+msgid "applied: +%(added)d -%(removed)d"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "argument %(argument_name)s: %(message)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:284
+#: slsbpatcher/gui.py:562
+#, python-format
+msgid "Armor keywords"
+msgstr ""
+
+#: slsbpatcher/cli.py:64
+#, python-format
+msgid "armor keywords"
+msgstr ""
+
+#: slsbpatcher/gui.py:1330
+#, python-format
+msgid "Armor keywords to give out"
+msgstr ""
+
+#: slsbpatcher/armor.py:794
+#: slsbpatcher/armorgui.py:693
+#, python-format
+msgid "back"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:170
+#, python-format
+msgid "Back to what was measured"
+msgstr ""
+
+#: slsbpatcher/armor.py:956
+#, python-format
+msgid "bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:792
+#, python-format
+msgid "belly"
+msgstr ""
+
+#: slsbpatcher/gui.py:1349
+#, python-format
+msgid "Both pages write here, and a run replaces what its page wrote before. Installed in MO2, the default is the mod \"%(mod)s\" in MO2's mods folder, which MO2 lists once slsbPatcher closes."
+msgstr ""
+
+#: slsbpatcher/armor.py:791
+#, python-format
+msgid "breasts"
+msgstr ""
+
+#: slsbpatcher/gui.py:1320
+#: slsbpatcher/gui.py:1345
+#, python-format
+msgid "Browse..."
+msgstr ""
+
+#: slsbpatcher/gui.py:566
+#, python-format
+msgid "Built on"
+msgstr ""
+
+#: slsbpatcher/armor.py:796
+#, python-format
+msgid "butt"
+msgstr ""
+
+#: slsbpatcher/gui.py:945
+#, python-format
+msgid "By action log"
+msgstr ""
+
+#: slsbpatcher/gui.py:558
+#, python-format
+msgid "by crajjjj, GPL-3.0"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:525
+#, python-format
+msgid "by hand"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:320
+#, python-format
+msgid "By keyword"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:325
+#, python-format
+msgid "By plugin"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:504
+#: slsbpatcher/gui.py:1366
+#: slsbpatcher/gui.py:1543
+#, python-format
+msgid "Cancel"
+msgstr ""
+
+#: slsbpatcher/armor.py:850
+#: slsbpatcher/armor.py:923
+#, python-format
+msgid "cannot be measured, %(error)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:901
+#, python-format
+msgid "cannot read KID file %(name)s: %(error)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:366
+#, python-format
+msgid "Changes"
+msgstr ""
+
+#: slsbpatcher/armor.py:789
+#, python-format
+msgid "chest"
+msgstr ""
+
+#: slsbpatcher/armor.py:817
+#, python-format
+msgid "chest and groin are bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:838
+#, python-format
+msgid "chest and groin are bare, or butt, belly and thighs"
+msgstr ""
+
+#: slsbpatcher/armor.py:807
+#, python-format
+msgid "chest, groin and butt are bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:818
+#, python-format
+msgid "chest, groin or butt is bare"
+msgstr ""
+
+#: slsbpatcher/gui.py:612
+#, python-format
+msgid "Choose animations..."
+msgstr ""
+
+#: slsbpatcher/armor.py:790
+#, python-format
+msgid "cleavage"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:558
+#: slsbpatcher/armorgui.py:628
+#: slsbpatcher/armorgui.py:638
+#, python-format
+msgid "Click an outfit on the left to see it here."
+msgstr ""
+
+#: slsbpatcher/gui.py:576
+#, python-format
+msgid "Close"
+msgstr ""
+
+#: slsbpatcher/cli.py:108
+#, python-format
+msgid "convert this SLAL json (file name or stem), pack or mod name even though a registry covers it, reusing that registry's hash and ids; the new registry replaces it. Repeatable."
+msgstr ""
+
+#: slsbpatcher/gui.py:1296
+#, python-format
+msgid "Convert ticked SLAL packs that have no conversion yet"
+msgstr ""
+
+#: slsbpatcher/gui.py:784
+#, python-format
+msgid "converted: %(scenes)s%(left)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:1304
+#, python-format
+msgid "Converting"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:132
+#, python-format
+msgid "Copy %(id)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:956
+#, python-format
+msgid "covered"
+msgstr ""
+
+#: slsbpatcher/armor.py:957
+#, python-format
+msgid "covered, but open from below"
+msgstr ""
+
+#: slsbpatcher/armor.py:958
+#, python-format
+msgid "covered, but open from below; male genitals would stick out in front"
+msgstr ""
+
+#: slsbpatcher/armor.py:940
+#, python-format
+msgid "covers chest, groin and butt"
+msgstr ""
+
+#: slsbpatcher/armor.py:812
+#, python-format
+msgid "covers groin and butt"
+msgstr ""
+
+#: slsbpatcher/armor.py:813
+#, python-format
+msgid "covers groin and butt, not the thighs and the belly"
+msgstr ""
+
+#: slsbpatcher/armor.py:808
+#, python-format
+msgid "covers the chest"
+msgstr ""
+
+#: slsbpatcher/armor.py:839
+#, python-format
+msgid "covers the chest, but not between the breasts"
+msgstr ""
+
+#: slsbpatcher/armor.py:809
+#, python-format
+msgid "covers the chest, not the belly and the back"
+msgstr ""
+
+#: slsbpatcher/armor.py:819
+#, python-format
+msgid "covers the chest, not the belly and the butt"
+msgstr ""
+
+#: slsbpatcher/armor.py:814
+#, python-format
+msgid "covers the groin, not the butt"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:71
+#: slsbpatcher/gui.py:331
+#, python-format
+msgid "Details"
+msgstr ""
+
+#: slsbpatcher/cli.py:69
+#, python-format
+msgid "do not give out this keyword, or any of AND, SLA, TNG, SOS, CAEKD or ORF; repeatable. Without this option all are given out: %(names)s"
+msgstr ""
+
+#: slsbpatcher/cli.py:76
+#, python-format
+msgid "do not give this item a keyword it would get; written like --give; repeatable"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:383
+#: slsbpatcher/gui.py:1145
+#, python-format
+msgid "Done. Run again"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:658
+#, python-format
+msgid "Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt."
+msgstr ""
+
+#: slsbpatcher/gui.py:1309
+#, python-format
+msgid "Earlier conversions to keep the pack hash and ids from (folders of *.slsb.json; installed ones are found by themselves):"
+msgstr ""
+
+#: slsbpatcher/gui.py:503
+#, python-format
+msgid "Error: %(error)s (details in slsbPatcher.log)"
+msgstr ""
+
+#: slsbpatcher/gui.py:764
+#, python-format
+msgid "every animation left out: its registry stays as it is"
+msgstr ""
+
+#: slsbpatcher/gui.py:765
+#, python-format
+msgid "every animation left out: not converted"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:336
+#, python-format
+msgid "every outfit that shows skin has its keywords"
+msgstr ""
+
+#: slsbpatcher/gui.py:954
+#, python-format
+msgid "every ticked registry already matches the logs"
+msgstr ""
+
+#: slsbpatcher/gui.py:535
+#, python-format
+msgid "Exit"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "expected at least one argument"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "expected at most one argument"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "expected one argument"
+msgstr ""
+
+#: slsbpatcher/gui.py:1274
+#, python-format
+msgid "Extra action logs (besides the ones installed in the load order)"
+msgstr ""
+
+#: slsbpatcher/cli.py:84
+#, python-format
+msgid "extra SLATE action log file or folder (e.g. Hentairim tag logs); repeatable. Logs installed under SKSE/Plugins/SLATE are always read."
+msgstr ""
+
+#: slsbpatcher/gui.py:1099
+#, python-format
+msgid "Failed: %(error)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:1343
+#, python-format
+msgid "Folder"
+msgstr ""
+
+#: slsbpatcher/gui.py:135
+#, python-format
+msgid "folder not found"
+msgstr ""
+
+#: slsbpatcher/gui.py:147
+#, python-format
+msgid "folder of %(n)d pack folders"
+msgstr ""
+
+#: slsbpatcher/cli.py:111
+#, python-format
+msgid "folder of *.slsb.json from an earlier conversion, to keep its pack hash and scene ids"
+msgstr ""
+
+#: slsbpatcher/gui.py:319
+#, python-format
+msgid "From"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:694
+#, python-format
+msgid "from above"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:694
+#, python-format
+msgid "from below"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:693
+#, python-format
+msgid "front"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:596
+#, python-format
+msgid "Front and back"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:530
+#, python-format
+msgid "Gets %(keywords)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:603
+#, python-format
+msgid "Give it these keywords"
+msgstr ""
+
+#: slsbpatcher/cli.py:73
+#, python-format
+msgid "give this item a keyword whatever was measured; several with commas (0x800~Plugin.esp=EroticArmor,SLA_ThongT); repeatable"
+msgstr ""
+
+#: slsbpatcher/armor.py:795
+#, python-format
+msgid "groin"
+msgstr ""
+
+#: slsbpatcher/gui.py:735
+#, python-format
+msgid "has a registry (patching is off)"
+msgstr ""
+
+#: slsbpatcher/gui.py:747
+#, python-format
+msgid "has a registry: patched with the logs"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:524
+#, python-format
+msgid "has it, from %(source)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:930
+#, python-format
+msgid "heels, %(height)g high"
+msgstr ""
+
+#: slsbpatcher/gui.py:941
+#, python-format
+msgid "how many scenes got the change"
+msgstr ""
+
+#: slsbpatcher/cli.py:86
+#, python-format
+msgid "ignore action logs found in the inputs"
+msgstr ""
+
+#: slsbpatcher/cli.py:88
+#, python-format
+msgid "ignore the action log with this file name (e.g. \"SLATE_ActionLog - OsmelMC.json\"); repeatable"
+msgstr ""
+
+#: slsbpatcher/install.py:90
+#, python-format
+msgid "Installed in the MO2 instance %(folder)s%(vfs)s: it reads the selected profile (%(profile)s)"
+msgstr ""
+
+#: slsbpatcher/gui.py:1355
+#, python-format
+msgid "Interface"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:60
+#, python-format
+msgid "Item"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:71
+#: slsbpatcher/armorgui.py:408
+#, python-format
+msgid "Items"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:269
+#, python-format
+msgid "Items that get keywords  (%(on)d of %(total)d ticked)"
+msgstr ""
+
+#: slsbpatcher/armor.py:853
+#, python-format
+msgid "its mesh is not in the load order"
+msgstr ""
+
+#: slsbpatcher/gui.py:1142
+#, python-format
+msgid "Keep your conversion mods enabled: the output holds only the files that changed."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:407
+#: slsbpatcher/armorgui.py:493
+#, python-format
+msgid "Keyword"
+msgstr ""
+
+#: slsbpatcher/armor.py:892
+#, python-format
+msgid "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:122
+#, python-format
+msgid "Keywords"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:62
+#, python-format
+msgid "Keywords it gets"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:473
+#, python-format
+msgid "Keywords of %(name)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:605
+#, python-format
+msgid "Keywords ▼"
+msgstr ""
+
+#: slsbpatcher/armor.py:877
+#, python-format
+msgid "KID %(version)s only reads files in %(here)s, and %(count)s KID file(s) of other mods are in %(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again"
+msgstr ""
+
+#: slsbpatcher/gui.py:1357
+#, python-format
+msgid "Language"
+msgstr ""
+
+#: slsbpatcher/cli.py:115
+#, python-format
+msgid "language of this run, e.g. en or zh_CN (default: the setting, then Windows)"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:135
+#, python-format
+msgid "Leave all of %(plugin)s alone"
+msgstr ""
+
+#: slsbpatcher/gui.py:1326
+#, python-format
+msgid "Leave empty for %(what)s. Another one must be Scene Builder 3.1.2 or later."
+msgstr ""
+
+#: slsbpatcher/cli.py:80
+#, python-format
+msgid "leave every item of this plugin alone; repeatable"
+msgstr ""
+
+#: slsbpatcher/cli.py:105
+#, python-format
+msgid "leave this animation (its SLAL name; * matches any text) out of conversions: no scene, no FNIS entry, no behavior. Repeatable"
+msgstr ""
+
+#: slsbpatcher/cli.py:78
+#, python-format
+msgid "leave this item alone, named as the report does (0x800~Plugin.esp); repeatable"
+msgstr ""
+
+#: slsbpatcher/cli.py:103
+#, python-format
+msgid "leave this registry (.slr file name or path) alone; repeatable"
+msgstr ""
+
+#: slsbpatcher/cli.py:100
+#, python-format
+msgid "leave this SLAL json (file name or stem) alone: not converted, and the registry made from it not patched; repeatable"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:256
+#: slsbpatcher/armorgui.py:285
+#: slsbpatcher/gui.py:751
+#: slsbpatcher/gui.py:745
+#, python-format
+msgid "left alone"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:338
+#, python-format
+msgid "Left alone, unticked"
+msgstr ""
+
+#: slsbpatcher/gui.py:970
+#, python-format
+msgid "Left alone, unticked (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:295
+#, python-format
+msgid "left as it is, has %(keywords)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:803
+#, python-format
+msgid "left out"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:693
+#, python-format
+msgid "left side"
+msgstr ""
+
+#: slsbpatcher/gui.py:320
+#, python-format
+msgid "Lines"
+msgstr ""
+
+#: slsbpatcher/gui.py:1259
+#, python-format
+msgid "Load order"
+msgstr ""
+
+#: slsbpatcher/gui.py:885
+#, python-format
+msgid "Load order: %(inputs)s   →   output: %(out)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:522
+#, python-format
+msgid "logs"
+msgstr ""
+
+#: slsbpatcher/armor.py:961
+#, python-format
+msgid "man"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:61
+#, python-format
+msgid "Measured"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:525
+#, python-format
+msgid "measured"
+msgstr ""
+
+#: slsbpatcher/gui.py:562
+#, python-format
+msgid "Measures how much skin outfits show and gives the ones nobody tagged the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, and any item the ones you pick by hand. Keyword Item Distributor gives them out."
+msgstr ""
+
+#: slsbpatcher/gui.py:268
+#, python-format
+msgid "Menu"
+msgstr ""
+
+#: slsbpatcher/gui.py:1024
+#: slsbpatcher/gui.py:255
+#, python-format
+msgid "Menu > Options to add your load order."
+msgstr ""
+
+#: slsbpatcher/gui.py:144
+#, python-format
+msgid "MO2 profile, %(mods)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:142
+#, python-format
+msgid "MO2, profile %(profile)s, %(mods)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:66
+#: slsbpatcher/gui.py:304
+#, python-format
+msgid "Mod"
+msgstr ""
+
+#: slsbpatcher/gui.py:1267
+#, python-format
+msgid "Move down"
+msgstr ""
+
+#: slsbpatcher/gui.py:1267
+#, python-format
+msgid "Move up"
+msgstr ""
+
+#: slsbpatcher/gui.py:304
+#: slsbpatcher/gui.py:319
+#, python-format
+msgid "Name"
+msgstr ""
+
+#: slsbpatcher/cli.py:132
+#, python-format
+msgid "Name your load order: an MO2 profile folder, a Data folder or a folder of SLAL packs (see --help)."
+msgstr ""
+
+#: slsbpatcher/armor.py:852
+#, python-format
+msgid "named for a child or teenager, never tagged"
+msgstr ""
+
+#: slsbpatcher/gui.py:958
+#, python-format
+msgid "New conversions (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/gui.py:575
+#, python-format
+msgid "Nexus page"
+msgstr ""
+
+#: slsbpatcher/gui.py:952
+#, python-format
+msgid "no action logs ticked"
+msgstr ""
+
+#: slsbpatcher/gui.py:780
+#, python-format
+msgid "no animations"
+msgstr ""
+
+#: slsbpatcher/gui.py:810
+#, python-format
+msgid "no changes (already in the registries, or scenes not installed)"
+msgstr ""
+
+#: slsbpatcher/gui.py:950
+#, python-format
+msgid "no changes: already in the registries, or scenes not installed"
+msgstr ""
+
+#: slsbpatcher/armor.py:904
+#, python-format
+msgid "no female body found (%(body)s): nothing can be measured"
+msgstr ""
+
+#: slsbpatcher/gui.py:253
+#, python-format
+msgid ""
+"No load order yet.\n"
+"\n"
+"Menu > Options: add your MO2 profile folder (for example MO2\\profiles\\Default), a Data folder, or a folder of extracted SLAL packs."
+msgstr ""
+
+#: slsbpatcher/gui.py:877
+#, python-format
+msgid "No load order: Menu > Options."
+msgstr ""
+
+#: slsbpatcher/armor.py:890
+#, python-format
+msgid "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"
+msgstr ""
+
+#: slsbpatcher/armor.py:737
+#, python-format
+msgid "No preview: %(error)s."
+msgstr ""
+
+#: slsbpatcher/armor.py:728
+#, python-format
+msgid "No preview: %(note)s."
+msgstr ""
+
+#: slsbpatcher/armor.py:733
+#, python-format
+msgid "No preview: its mesh is not in the load order."
+msgstr ""
+
+#: slsbpatcher/armor.py:730
+#, python-format
+msgid "No preview: no female body was found to put it on."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:194
+#, python-format
+msgid "No program is set to open .nif files, so here is the folder of %(name)s. Set one (NifSkope, for example) in Windows with Open with."
+msgstr ""
+
+#: slsbpatcher/gui.py:953
+#, python-format
+msgid "no registries in the load order"
+msgstr ""
+
+#: slsbpatcher/gui.py:782
+#, python-format
+msgid "no registry (converting is off)"
+msgstr ""
+
+#: slsbpatcher/gui.py:786
+#, python-format
+msgid "no registry: converted%(left)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:211
+#, python-format
+msgid "none"
+msgstr ""
+
+#: slsbpatcher/gui.py:1324
+#, python-format
+msgid "none found; converting needs it"
+msgstr ""
+
+#: slsbpatcher/armor.py:915
+#, python-format
+msgid "none of %(families)s is in the load order: there are no keywords to give"
+msgstr ""
+
+#: slsbpatcher/gamedata.py:420
+#, python-format
+msgid "not a folder: %(path)s"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:447
+#: slsbpatcher/armorgui.py:441
+#, python-format
+msgid "not installed"
+msgstr ""
+
+#: slsbpatcher/gui.py:569
+#, python-format
+msgid "Not installed in an MO2 instance."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:343
+#, python-format
+msgid "Not measured"
+msgstr ""
+
+#: slsbpatcher/armor.py:932
+#, python-format
+msgid "not measured"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:297
+#, python-format
+msgid "nothing"
+msgstr ""
+
+#: slsbpatcher/gui.py:1120
+#, python-format
+msgid "nothing to do"
+msgstr ""
+
+#: slsbpatcher/cli.py:180
+#, python-format
+msgid "Nothing to leave alone for %(name)s: no item of that name would get keywords."
+msgstr ""
+
+#: slsbpatcher/gui.py:955
+#, python-format
+msgid "Nothing to patch"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:335
+#, python-format
+msgid "Nothing to tag"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:371
+#, python-format
+msgid "Nothing to tag: removed the earlier %(file)s from %(out)s."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:369
+#: slsbpatcher/gui.py:1138
+#, python-format
+msgid "Nothing to write."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:302
+#, python-format
+msgid "nothing, a covering outfit needs none"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:301
+#, python-format
+msgid "nothing, turned off in the options"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:299
+#, python-format
+msgid "nothing; right-click to pick keywords"
+msgstr ""
+
+#: slsbpatcher/gui.py:1300
+#, python-format
+msgid "Official tags are off by default, as in SLATE NG: P+ reads them per stage, so a scene-wide \"leadin\" makes every stage a lead-in."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:505
+#: slsbpatcher/gui.py:1367
+#: slsbpatcher/gui.py:1544
+#, python-format
+msgid "OK"
+msgstr ""
+
+#: slsbpatcher/gui.py:1292
+#, python-format
+msgid "Older conversions copied SLAL offsets 1:1, without the centering and furniture markers those offsets were made for. Scenes placed any other way (by hand, or by a newer converter) are left as they are."
+msgstr ""
+
+#: slsbpatcher/armor.py:962
+#, python-format
+msgid "On a %(who)s the groin is %(state)s."
+msgstr ""
+
+#: slsbpatcher/armor.py:960
+#, python-format
+msgid "On women and men the groin is %(state)s."
+msgstr ""
+
+#: slsbpatcher/gui.py:146
+#, python-format
+msgid "one mod / Data folder"
+msgstr ""
+
+#: slsbpatcher/cli.py:94
+#, python-format
+msgid "only convert SLAL packs that have no registry"
+msgstr ""
+
+#: slsbpatcher/gui.py:1334
+#, python-format
+msgid "Only items without any keyword of that mod get them; what you or a KID file tagged stays as it is. Advanced Nudity Detection adds its keywords up: an outfit that gets one for the bottom but none for the top counts as topless. Keywords you picked for an item by right-click are written whatever is ticked here."
+msgstr ""
+
+#: slsbpatcher/cli.py:93
+#, python-format
+msgid "only patch existing registries"
+msgstr ""
+
+#: slsbpatcher/gui.py:616
+#: slsbpatcher/gui.py:646
+#, python-format
+msgid "Open containing folder"
+msgstr ""
+
+#: slsbpatcher/gui.py:532
+#, python-format
+msgid "Open log file"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:126
+#, python-format
+msgid "Open mesh"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:126
+#, python-format
+msgid "Open mesh %(name)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:530
+#, python-format
+msgid "Open output folder"
+msgstr ""
+
+#: slsbpatcher/gui.py:1175
+#, python-format
+msgid "Options"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "options"
+msgstr ""
+
+#: slsbpatcher/gui.py:514
+#, python-format
+msgid "Options..."
+msgstr ""
+
+#: slsbpatcher/gui.py:518
+#, python-format
+msgid "outfits"
+msgstr ""
+
+#: slsbpatcher/gui.py:1340
+#, python-format
+msgid "Output"
+msgstr ""
+
+#: slsbpatcher/gui.py:1472
+#, python-format
+msgid "Output folder (replaced on every run)"
+msgstr ""
+
+#: slsbpatcher/cli.py:56
+#, python-format
+msgid "output folder, installed as a mod (default: the mod \"slsbPatcher Output\" when installed in MO2, else \"slsbPatcher Output\" in the current folder)"
+msgstr ""
+
+#: slsbpatcher/install.py:94
+#, python-format
+msgid "overwrite"
+msgstr ""
+
+#: slsbpatcher/gui.py:1307
+#, python-format
+msgid "Pack author"
+msgstr ""
+
+#: slsbpatcher/cli.py:112
+#, python-format
+msgid "pack author written into new conversions"
+msgstr ""
+
+#: slsbpatcher/gui.py:521
+#, python-format
+msgid "packs"
+msgstr ""
+
+#: slsbpatcher/gui.py:976
+#, python-format
+msgid "Partly converted packs (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/gui.py:1288
+#, python-format
+msgid "Patch existing conversions with the ticked action logs"
+msgstr ""
+
+#: slsbpatcher/cli.py:46
+#, python-format
+msgid "Patch existing SexLab P+ scene registries with SLATE action logs, and convert SLAL packs that have no SLSB conversion yet; or, with --armor, give outfits that show skin the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing and Armor Exposure (CAEKD) and Outfit Recognition Framework go by. Without arguments it opens its window."
+msgstr ""
+
+#: slsbpatcher/gui.py:914
+#, python-format
+msgid "Patched registries (%(patched)d of %(total)d)"
+msgstr ""
+
+#: slsbpatcher/gui.py:741
+#, python-format
+msgid "patched: +%(added)d -%(removed)d in %(scenes)s%(placed)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:560
+#, python-format
+msgid "Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that have no conversion yet."
+msgstr ""
+
+#: slsbpatcher/gui.py:1042
+#, python-format
+msgid "Patching and converting..."
+msgstr ""
+
+#: slsbpatcher/cli.py:113
+#, python-format
+msgid "path to scene_builder_cli.exe"
+msgstr ""
+
+#: slsbpatcher/gui.py:927
+#, python-format
+msgid "Placed as legacy SexLab did"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:61
+#: slsbpatcher/armorgui.py:65
+#, python-format
+msgid "Plugin"
+msgstr ""
+
+#: slsbpatcher/gui.py:519
+#, python-format
+msgid "plugins"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "positional arguments"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:607
+#: slsbpatcher/armorgui.py:647
+#, python-format
+msgid "Preview"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:355
+#, python-format
+msgid "Preview: %(items)s to tag"
+msgstr ""
+
+#: slsbpatcher/gui.py:1119
+#, python-format
+msgid "Preview: %(parts)s. Tick or untick, then press Run."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:357
+#, python-format
+msgid "Preview: nothing to tag"
+msgstr ""
+
+#: slsbpatcher/gui.py:1044
+#, python-format
+msgid "Previewing..."
+msgstr ""
+
+#: slsbpatcher/cli.py:60
+#, python-format
+msgid "print only the summary, not the details"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:349
+#, python-format
+msgid "Problems"
+msgstr ""
+
+#: slsbpatcher/gui.py:990
+#, python-format
+msgid "Problems (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/gui.py:1463
+#, python-format
+msgid "Program"
+msgstr ""
+
+#: slsbpatcher/gui.py:609
+#, python-format
+msgid "Re-convert (build its registry again, replacing the old one)"
+msgstr ""
+
+#: slsbpatcher/gui.py:777
+#, python-format
+msgid "re-convert: replaces its registry%(left)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:775
+#, python-format
+msgid "re-converted: %(scenes)s%(left)s, replaces its registry"
+msgstr ""
+
+#: slsbpatcher/gui.py:1044
+#, python-format
+msgid "Reading the load order..."
+msgstr ""
+
+#: slsbpatcher/gui.py:515
+#, python-format
+msgid "Refresh preview"
+msgstr ""
+
+#: slsbpatcher/gui.py:1266
+#: slsbpatcher/gui.py:1283
+#: slsbpatcher/gui.py:1317
+#, python-format
+msgid "Remove"
+msgstr ""
+
+#: slsbpatcher/gui.py:648
+#, python-format
+msgid "Remove this added log"
+msgstr ""
+
+#: slsbpatcher/gui.py:330
+#, python-format
+msgid "Removed"
+msgstr ""
+
+#: slsbpatcher/gui.py:354
+#, python-format
+msgid "Report"
+msgstr ""
+
+#: slsbpatcher/cli.py:59
+#, python-format
+msgid "report what would change, write nothing"
+msgstr ""
+
+#: slsbpatcher/gui.py:1363
+#, python-format
+msgid "Restart slsbPatcher for a new language to take effect."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:693
+#, python-format
+msgid "right side"
+msgstr ""
+
+#: slsbpatcher/gui.py:977
+#, python-format
+msgid "right-click a pack: Re-convert adds the rest"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:364
+#: slsbpatcher/gui.py:193
+#: slsbpatcher/gui.py:335
+#: slsbpatcher/gui.py:1124
+#: slsbpatcher/gui.py:1099
+#, python-format
+msgid "Run"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:364
+#: slsbpatcher/gui.py:1124
+#, python-format
+msgid "Run (nothing to write)"
+msgstr ""
+
+#: slsbpatcher/scenebuilder.py:99
+#, python-format
+msgid "scene_builder_cli %(command)s failed: %(output)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:282
+#: slsbpatcher/gui.py:560
+#, python-format
+msgid "Scenes"
+msgstr ""
+
+#: slsbpatcher/cli.py:82
+#, python-format
+msgid "scenes"
+msgstr ""
+
+#: slsbpatcher/gui.py:986
+#, python-format
+msgid "Scenes in the logs that are not installed (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/gui.py:566
+#, python-format
+msgid "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."
+msgstr ""
+
+#: slsbpatcher/armor.py:822
+#, python-format
+msgid "shoes with high heels"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "show program's version number and exit"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "show this help message and exit"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:597
+#, python-format
+msgid "Sides"
+msgstr ""
+
+#: slsbpatcher/gui.py:301
+#: slsbpatcher/gui.py:848
+#, python-format
+msgid "SLAL packs and registries"
+msgstr ""
+
+#: slsbpatcher/gui.py:1417
+#, python-format
+msgid "SLATE action log"
+msgstr ""
+
+#: slsbpatcher/gui.py:316
+#: slsbpatcher/gui.py:1416
+#: slsbpatcher/gui.py:866
+#, python-format
+msgid "SLATE action logs"
+msgstr ""
+
+#: slsbpatcher/__main__.py:13
+#, python-format
+msgid ""
+"slsbPatcher-cli.exe is slsbPatcher's command line. For the window, start slsbPatcher.exe.\n"
+"\n"
+"    slsbPatcher-cli \"C:\\Modding\\MO2\\profiles\\Default\"\n"
+"    slsbPatcher-cli --armor \"C:\\Modding\\MO2\\profiles\\Default\"\n"
+"    slsbPatcher-cli --help\n"
+""
+msgstr ""
+
+#: slsbpatcher/armorgui.py:373
+#, python-format
+msgid "Tagged %(items)s in the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up; KID gives out the keywords when the game starts."
+msgstr ""
+
+#: slsbpatcher/gui.py:940
+#, python-format
+msgid "Tags changed"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:525
+#, python-format
+msgid "taken off by hand"
+msgstr ""
+
+#: slsbpatcher/gui.py:1434
+#, python-format
+msgid "That folder has no file with a slate.actionlog list."
+msgstr ""
+
+#: slsbpatcher/armor.py:831
+#, python-format
+msgid "the belly is bare"
+msgstr ""
+
+#: slsbpatcher/gui.py:1322
+#, python-format
+msgid "the bundled one: %(path)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:810
+#, python-format
+msgid "the chest is bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:867
+#, python-format
+msgid "the Data folder itself"
+msgstr ""
+
+#: slsbpatcher/armor.py:908
+#, python-format
+msgid "the female body of %(mod)s cannot be used: %(error)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:815
+#, python-format
+msgid "the groin is bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:826
+#, python-format
+msgid "the groin is bare, or open from below under a skirt, on women and men"
+msgstr ""
+
+#: slsbpatcher/armor.py:816
+#, python-format
+msgid "the groin is bare, the butt is not"
+msgstr ""
+
+#: slsbpatcher/gui.py:1236
+#, python-format
+msgid "The language takes effect after slsbPatcher is restarted."
+msgstr ""
+
+#: slsbpatcher/install.py:94
+#, python-format
+msgid "the mod \"%(name)s\""
+msgstr ""
+
+#: slsbpatcher/armor.py:828
+#, python-format
+msgid "the same on men, but not on women"
+msgstr ""
+
+#: slsbpatcher/armor.py:827
+#, python-format
+msgid "the same on women, but not on men"
+msgstr ""
+
+#: slsbpatcher/armor.py:832
+#, python-format
+msgid "the waist is bare all around"
+msgstr ""
+
+#: slsbpatcher/__main__.py:34
+#, python-format
+msgid "The window is slsbPatcher.exe."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:289
+#, python-format
+msgid "Their plugins  (%(on)d of %(total)d ticked)"
+msgstr ""
+
+#: slsbpatcher/gui.py:1140
+#, python-format
+msgid "Then run Pandora."
+msgstr ""
+
+#: slsbpatcher/armor.py:797
+#, python-format
+msgid "thighs"
+msgstr ""
+
+#: slsbpatcher/gui.py:568
+#, python-format
+msgid "This installation"
+msgstr ""
+
+#: slsbpatcher/gui.py:524
+#, python-format
+msgid "Tick all %(what)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:1547
+#, python-format
+msgid "Tick shown"
+msgstr ""
+
+#: slsbpatcher/slr.py:181
+#, python-format
+msgid "unexpected data after the last scene"
+msgstr ""
+
+#: slsbpatcher/slr.py:80
+#, python-format
+msgid "unexpected end of file"
+msgstr ""
+
+#: slsbpatcher/gui.py:149
+#, python-format
+msgid "unreadable: %(error)s"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "unrecognized arguments: %s"
+msgstr ""
+
+#: slsbpatcher/slr.py:177
+#, python-format
+msgid "unsupported registry version %(version)d"
+msgstr ""
+
+#: slsbpatcher/gui.py:526
+#, python-format
+msgid "Untick all %(what)s"
+msgstr ""
+
+#: slsbpatcher/gui.py:1523
+#, python-format
+msgid "Untick an animation to leave it out of the conversion: it gets no scene, no FNIS entry and no behavior."
+msgstr ""
+
+#: slsbpatcher/gui.py:1545
+#, python-format
+msgid "Untick shown"
+msgstr ""
+
+#: slsbpatcher/gui.py:746
+#, python-format
+msgid "up to date"
+msgstr ""
+
+#: slsbpatcher/armor.py:871
+#, python-format
+msgid "Update KID to version 5 or later"
+msgstr ""
+
+#: slsbpatcher/armor.py:870
+#, python-format
+msgid "Update those mods, or let powerofthree's Config Updater move the files"
+msgstr ""
+
+#: argparse
+#, python-format
+msgid "usage: "
+msgstr ""
+
+#: slsbpatcher/armor.py:793
+#, python-format
+msgid "waist"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:71
+#: slsbpatcher/gui.py:330
+#, python-format
+msgid "What"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:66
+#: slsbpatcher/gui.py:306
+#: slsbpatcher/gui.py:321
+#, python-format
+msgid "What happens"
+msgstr ""
+
+#: slsbpatcher/gui.py:1286
+#, python-format
+msgid "What to do"
+msgstr ""
+
+#: slsbpatcher/armorgui.py:408
+#, python-format
+msgid "When"
+msgstr ""
+
+#: slsbpatcher/cli.py:91
+#, python-format
+msgid "when patching, also apply lines naming one of P+'s 55 official tags (skipped by default, as SLATE NG does: P+ reads those per stage)"
+msgstr ""
+
+#: slsbpatcher/gui.py:1298
+#, python-format
+msgid "When patching, also apply lines naming P+ official tags (anal, leadin, oral ...) to every stage"
+msgstr ""
+
+#: slsbpatcher/cli.py:96
+#, python-format
+msgid "when patching, leave every registry's offsets and furniture as they are. By default a scene that still holds its SLAL pack's own offsets (an older 1:1 conversion) is placed the way legacy SexLab placed it"
+msgstr ""
+
+#: slsbpatcher/gui.py:1290
+#, python-format
+msgid "When patching, place scenes that still hold their SLAL pack's own offsets the way legacy SexLab did"
+msgstr ""
+
+#: slsbpatcher/gui.py:966
+#, python-format
+msgid "Will convert (%(n)d)"
+msgstr ""
+
+#: slsbpatcher/cli.py:121
+#, python-format
+msgid "with"
+msgstr ""
+
+#: slsbpatcher/cli.py:121
+#, python-format
+msgid "without"
+msgstr ""
+
+#: slsbpatcher/armor.py:961
+#, python-format
+msgid "woman"
+msgstr ""
+
+#: slsbpatcher/gui.py:1039
+#, python-format
+msgid "Working..."
+msgstr ""
+
+#: slsbpatcher/cli.py:66
+#, python-format
+msgid "write armor keywords instead: measure how much skin each female outfit covers and give the ones that show skin the keywords they miss, in one KID file"
+msgstr ""
+
+#: slsbpatcher/gui.py:1042
+#, python-format
+msgid "Writing keywords..."
+msgstr ""
+
+#: slsbpatcher/armorgui.py:378
+#, python-format
+msgid "Wrote %(file)s to %(out)s. Install that folder as a mod; KID gives out the keywords when the game starts."
+msgstr ""
+
+#: slsbpatcher/gui.py:1135
+#, python-format
+msgid "Wrote %(files)s to %(out)s. Install that folder as a mod with the highest priority."
+msgstr ""
+
+#: slsbpatcher/gui.py:1132
+#, python-format
+msgid "Wrote %(files)s to the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up."
+msgstr ""

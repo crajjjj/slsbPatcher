@@ -23,11 +23,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, bsa, coverage, engine, gamedata, install, kid, plugins, preview, tng
+from . import __version__, bsa, coverage, engine, gamedata, i18n, install, kid, plugins, preview, tng
 from .coverage import BARE_BELOW, Measured
 from .nif import Nif, NifError
 
 log = logging.getLogger("slsbpatcher")
+
+_ = i18n._
+_fmt = i18n._fmt
 
 KID_FILE = "slsbPatcher_Armor_KID.ini"
 KID_DLL = "SKSE/Plugins/po3_KeywordItemDistributor.dll"
@@ -421,7 +424,7 @@ def scan(inputs: list[Path]) -> Scan:
         try:
             lines += kid.read_lines(files.kid[name][0], records)
         except OSError as error:
-            found.problems.append(f"{name}: {error}")
+            found.problems.append(f"cannot read KID file {name}: {error}")
     distribution = kid.Distribution(records, lines, lambda keyword: bool(_family(keyword)) or keyword in CLOTHES)
     clothes = set().union(*(distribution.holders.get(keyword, ()) for keyword in CLOTHES))
     told = tng.read(files) if found.has(TNG) else tng.Told()
@@ -722,16 +725,16 @@ def _apply(outfits: list[Outfit], result: list | str) -> None:
 def picture(outfit: Outfit, found: Scan) -> preview.Picture | str:
     """The outfit for the Preview tab, or why there is nothing to show."""
     if outfit.note:
-        return f"No preview: {outfit.note}."
+        return _fmt("No preview: %(note)s.", note=note_word(outfit.note, _fmt))
     if not found.figure or not found.files:
-        return "No preview: no female body was found to put it on."
+        return _("No preview: no female body was found to put it on.")
     sources = found.files.sources(outfit.meshes)
     if not sources:
-        return "No preview: its mesh is not in the load order."
+        return _("No preview: its mesh is not in the load order.")
     try:
         return preview.make(found.figure, [_read(*source) for source in sources], outfit.loose)
     except (OSError, NifError) as error:
-        return f"No preview: {error}."
+        return _fmt("No preview: %(error)s.", error=error)
 
 
 # ------------------------------------------------------------------------------ deciding
@@ -771,34 +774,193 @@ class Outcome:
         return 1 if self.problems else 0
 
 
-def shows(outfit: Outfit) -> str:
+def _say(message: str, tr, **values) -> str:
+    """One display phrase: English for reports, translated with `tr` (_fmt) for the window."""
+    if tr is None:
+        return message % values if values else message
+    return tr(message, **values)
+
+
+def region_word(region: str, tr=None) -> str:
+    """A region's name as the window shows it; reports keep the English key."""
+    if tr is None:
+        return region
+    words = {
+        "chest": _("chest"),
+        "cleavage": _("cleavage"),
+        "breasts": _("breasts"),
+        "belly": _("belly"),
+        "waist": _("waist"),
+        "back": _("back"),
+        "groin": _("groin"),
+        "butt": _("butt"),
+        "thighs": _("thighs"),
+    }
+    return words.get(region, region)
+
+
+def keyword_when(when: str, tr=None) -> str:
+    """What a measured keyword means, for the window; the table itself stays English."""
+    if tr is None:
+        return when
+    words = {
+        "chest, groin and butt are bare": _("chest, groin and butt are bare"),
+        "covers the chest": _("covers the chest"),
+        "covers the chest, not the belly and the back": _("covers the chest, not the belly and the back"),
+        "the chest is bare": _("the chest is bare"),
+        "a bra that leaves the chest bare": _("a bra that leaves the chest bare"),
+        "covers groin and butt": _("covers groin and butt"),
+        "covers groin and butt, not the thighs and the belly": _("covers groin and butt, not the thighs and the belly"),
+        "covers the groin, not the butt": _("covers the groin, not the butt"),
+        "the groin is bare": _("the groin is bare"),
+        "the groin is bare, the butt is not": _("the groin is bare, the butt is not"),
+        "chest and groin are bare": _("chest and groin are bare"),
+        "chest, groin or butt is bare": _("chest, groin or butt is bare"),
+        "covers the chest, not the belly and the butt": _("covers the chest, not the belly and the butt"),
+        "a leotard: covers chest, belly and groin, not the butt and the thighs":
+            _("a leotard: covers chest, belly and groin, not the butt and the thighs"),
+        "shoes with high heels": _("shoes with high heels"),
+        "a separate thong": _("a separate thong"),
+        "a separate bra": _("a separate bra"),
+        "the groin is bare, or open from below under a skirt, on women and men":
+            _("the groin is bare, or open from below under a skirt, on women and men"),
+        "the same on women, but not on men": _("the same on women, but not on men"),
+        "the same on men, but not on women": _("the same on men, but not on women"),
+        "a separate piece that covers the groin under such an outfit":
+            _("a separate piece that covers the groin under such an outfit"),
+        "the belly is bare": _("the belly is bare"),
+        "the waist is bare all around": _("the waist is bare all around"),
+        "a separate piece that covers the chest": _("a separate piece that covers the chest"),
+        "a separate piece that covers the belly": _("a separate piece that covers the belly"),
+        "a separate piece that covers the waist": _("a separate piece that covers the waist"),
+        "a separate piece that covers the groin": _("a separate piece that covers the groin"),
+        "chest and groin are bare, or butt, belly and thighs":
+            _("chest and groin are bare, or butt, belly and thighs"),
+        "covers the chest, but not between the breasts": _("covers the chest, but not between the breasts"),
+        "a skirt that leaves the thighs bare": _("a skirt that leaves the thighs bare"),
+    }
+    return words.get(when, when)
+
+
+def note_word(note: str, tr=None) -> str:
+    """A fixed reason an outfit was not measured, as the window shows it."""
+    if tr is None:
+        return note
+    if note.startswith("cannot be measured, "):
+        return _fmt("cannot be measured, %(error)s", error=note[len("cannot be measured, "):])
+    words = {
+        "named for a child or teenager, never tagged": _("named for a child or teenager, never tagged"),
+        "its mesh is not in the load order": _("its mesh is not in the load order"),
+    }
+    return words.get(note, note)
+
+
+def _kid_unread_word(problem: str, tr) -> str:
+    """The long KID-file-location warning, in the window."""
+    match = re.match(
+        r"^KID (?P<version>[^ ]+) only reads files in (?P<here>.+?), and (?P<count>\d+) KID files? "
+        r"of other mods (?:is|are) in (?P<there>.+?), so their keywords are missing: (?P<names>.+)\. "
+        r"(?P<advice>Update those mods, or let powerofthree's Config Updater move the files|"
+        r"Update KID to version 5 or later), then run slsbPatcher again$", problem)
+    if not match:
+        return problem
+    folders = {"the Data folder itself": _("the Data folder itself")}
+    advice = {
+        "Update those mods, or let powerofthree's Config Updater move the files":
+            _("Update those mods, or let powerofthree's Config Updater move the files"),
+        "Update KID to version 5 or later": _("Update KID to version 5 or later"),
+    }
+    names = match["names"]
+    more = re.match(r"^(?P<names>.+?) and (?P<count>\d+) more$", names)
+    if more:
+        names = _fmt("%(names)s and %(count)s more", names=more["names"], count=more["count"])
+    return _fmt("KID %(version)s only reads files in %(here)s, and %(count)s KID file(s) of other mods are in "
+                "%(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again",
+                version=match["version"], here=folders.get(match["here"], match["here"]), count=match["count"],
+                there=folders.get(match["there"], match["there"]), names=names,
+                advice=advice.get(match["advice"], match["advice"]))
+
+
+def problem_word(problem: str, tr=None) -> str:
+    """A scan or run problem as the window shows it; the report keeps the English text."""
+    if tr is None:
+        return problem
+    fixed = {
+        "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder":
+            _("no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"),
+        "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing":
+            _("Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"),
+    }
+    if problem in fixed:
+        return fixed[problem]
+    if problem.startswith("KID ") and problem.endswith(", then run slsbPatcher again"):
+        return _kid_unread_word(problem, tr)
+    marker = "cannot read KID file "
+    if problem.startswith(marker):
+        name, _sep, error = problem[len(marker):].partition(": ")
+        return _fmt("cannot read KID file %(name)s: %(error)s", name=name, error=error)
+    if problem.startswith("no female body found (") and problem.endswith("): nothing can be measured"):
+        body = problem[len("no female body found ("):-len("): nothing can be measured")]
+        return _fmt("no female body found (%(body)s): nothing can be measured", body=body)
+    marker = " cannot be used: "
+    if problem.startswith("the female body of ") and marker in problem:
+        mod, _sep, error = problem[len("the female body of "):].partition(marker)
+        return _fmt("the female body of %(mod)s cannot be used: %(error)s", mod=mod, error=error)
+    suffix = ": KID cannot read that plugin name, and the item has no EditorID to use instead"
+    if problem.endswith(suffix):
+        return _fmt("%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead",
+                    item=problem[:-len(suffix)])
+    suffix = " is in the load order: there are no keywords to give"
+    if problem.startswith("none of ") and problem.endswith(suffix):
+        return _fmt("none of %(families)s is in the load order: there are no keywords to give",
+                    families=problem[len("none of "):-len(suffix)])
+    for note in ("named for a child or teenager, never tagged", "its mesh is not in the load order"):
+        if problem.endswith(": " + note):
+            return _fmt("%(item)s: %(note)s", item=problem[:-len(": " + note)], note=note_word(note, tr))
+    marker = ": cannot be measured, "
+    if marker in problem:
+        item, _sep, error = problem.partition(marker)
+        return _fmt("%(item)s: %(note)s", item=item, note=_fmt("cannot be measured, %(error)s", error=error))
+    return problem
+
+
+def shows(outfit: Outfit, tr=None) -> str:
     """What was measured, in a few words."""
     if outfit.heel:
-        return f"heels, {outfit.heel:g} high"
+        return _say("heels, %(height)g high", tr, height=outfit.heel)
     if not outfit.measured or outfit.note:
-        return outfit.note or "not measured"
+        return note_word(outfit.note, tr) or _say("not measured", tr)
     if outfit.loose:
         covers = [region for region in ("chest", "belly", "waist", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
-        return "a separate piece" + (f", covers {_and(covers)}" if covers else "")
+        return _say("a separate piece", tr) + (_say(", covers %(regions)s", tr, regions=_and(covers, tr)) if covers else "")
     bare = outfit.bare()
     if not bare:
         women, men = outfit.opens
         less = [region for region in ("cleavage", "belly", "waist", "thighs") if outfit.open(region)]
-        return "covers chest, groin and butt" + (f", not {_and(less)}" if less else "") + (
-            "; open from below" + ("" if women and men else " on women" if women else " on men") if women or men else "")
-    return ("all bare" if len(bare) == 3 else " and ".join(bare) + " bare")
+        return _say("covers chest, groin and butt", tr) + (_say(", not %(regions)s", tr, regions=_and(less, tr)) if less else "") + (
+            _say("; open from below", tr) + ("" if women and men else _say(" on women", tr) if women else _say(" on men", tr))
+            if women or men else "")
+    return _say("all bare", tr) if len(bare) == 3 else _say("%(regions)s bare", tr, regions=_and(bare, tr))
+def _and(words: list[str], tr=None) -> str:
+    words = [region_word(word, tr) for word in words if word]
+    if not words:
+        return ""
+    if len(words) == 1:
+        return words[0]
+    return _say(", ", tr).join(words[:-1]) + _say(" and ", tr) + words[-1]
 
 
-def _and(words: list[str]) -> str:
-    return " and ".join(filter(None, (", ".join(words[:-1]), words[-1])))
-
-
-def groin_words(outfit: Outfit) -> str:
+def groin_words(outfit: Outfit, tr=None) -> str:
     """What the outfit does with the groin where the shares do not tell, in one or two sentences."""
     women, men = outfit.women if outfit.women in ("skirt", "tight") else "", outfit.men
+    states = {"bare": _say("bare", tr), "covered": _say("covered", tr),
+              "skirt": _say("covered, but open from below", tr),
+              "tight": _say("covered, but open from below; male genitals would stick out in front", tr)}
     if women and women == men:
-        return f"On women and men the groin is {GROIN[men]}."
-    return " ".join(f"On a {who} the groin is {GROIN[what]}." for who, what in (("woman", women), ("man", men)) if what)
+        return _say("On women and men the groin is %(state)s.", tr, state=states[men])
+    people = (("woman", _say("woman", tr), women), ("man", _say("man", tr), men))
+    return " ".join(_say("On a %(who)s the groin is %(state)s.", tr, who=who, state=states[what])
+                     for _key, who, what in people if what)
 
 
 def and_keywords(outfit: Outfit) -> list[str]:

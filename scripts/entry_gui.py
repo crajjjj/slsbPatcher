@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+from slsbpatcher import i18n
 from slsbpatcher.gui import launch
 
-sys.exit(launch([Path(arg) for arg in sys.argv[1:] if Path(arg).is_dir()]))
+language, arguments = i18n.split_language(sys.argv[1:])
+sys.exit(launch([Path(arg) for arg in arguments if Path(arg).is_dir()], language))
