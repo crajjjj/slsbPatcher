@@ -27,8 +27,7 @@ from pathlib import Path
 
 from . import i18n
 
-_ = i18n._
-_fmt = i18n._fmt
+_lazy = i18n.lazy  # an error's words stay English in the log; the window shows them translated
 
 OUTPUT_MARKER = ("slsbPatcher", "manifest.json")  # inside our own output; that layer is skipped
 
@@ -417,7 +416,7 @@ def mo2_layers(folder: Path) -> list[Layer] | None:
 def layers_for_input(folder: Path) -> list[Layer]:
     folder = folder.resolve()
     if not folder.is_dir():
-        raise FileNotFoundError(_fmt("not a folder: %(path)s", path=folder))
+        raise FileNotFoundError(_lazy("not a folder: %(path)s", path=folder))
     mo2 = mo2_layers(folder)
     if mo2 is not None:
         return mo2

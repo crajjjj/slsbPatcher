@@ -329,7 +329,7 @@ class ArmorPage:
                     outfit = d.outfit
                     item = tree.insert(node, "end", text=outfit.name, values=("", ", ".join(d.keywords)))
                     for region, share in (outfit.shares or {}).items():
-                        tree.insert(item, "end", text=armor.region_word(region, _fmt),
+                        tree.insert(item, "end", text=i18n.shown(region),
                                     values=("", _fmt("%(share).0f%% covered", share=share * 100)))
         else:
             tree.insert("", "end", text=_("Nothing to tag"),
@@ -342,13 +342,13 @@ class ArmorPage:
         if unmeasured:
             node = tree.insert("", "end", text=_("Not measured"), values=(sum(map(len, unmeasured.values())), ""))
             for note, outfits in sorted(unmeasured.items()):
-                why = tree.insert(node, "end", text=armor.note_word(note, _fmt), values=(len(outfits), ""))
+                why = tree.insert(node, "end", text=i18n.shown(note), values=(len(outfits), ""))
                 for outfit in outfits:
                     tree.insert(why, "end", text=outfit.name, values=("", outfit.armor.plugin))
         if o.problems:
             node = tree.insert("", "end", open=True, text=_("Problems"), values=(len(o.problems), ""))
             for problem in o.problems:
-                tree.insert(node, "end", text=armor.problem_word(problem, _fmt))
+                tree.insert(node, "end", text=i18n.shown(problem))
 
     def after_preview(self, o: armor.Outcome) -> tuple[str, str]:
         """The status line and the Run button's text."""
@@ -447,7 +447,7 @@ class KeywordList(ttk.Frame):
                     if name.lower() in self.found.keywords else _("not installed"))
                 self.tree.insert("", "end", iid=name, tags=("on" if on else "off",),
                                  values=(CHECKED if on else UNCHECKED, f"      {name}",
-                                         armor.keyword_when(when, _fmt), items))
+                                         i18n.shown(when), items))
         self.tree.selection_set(chosen)
         self.tree.yview_moveto(at)
 
@@ -580,7 +580,7 @@ class PreviewTab:
         self.shares = {}
         for column, region in enumerate(coverage.REGIONS):
             shares.columnconfigure(column, weight=1, uniform="shares")
-            ttk.Label(shares, text=armor.region_word(region, _fmt), style="Muted.TLabel").grid(
+            ttk.Label(shares, text=i18n.shown(region), style="Muted.TLabel").grid(
                 row=0, column=column)
             self.shares[region] = ttk.Label(shares)
             self.shares[region].grid(row=1, column=column)
@@ -602,7 +602,7 @@ class PreviewTab:
         self.ticked = tk.BooleanVar()
         self.tick = ttk.Checkbutton(buttons, text=_("Give it these keywords"), variable=self.ticked, command=self._tick)
         self.tick.pack(side="right")
-        self.pick = ttk.Button(buttons, text=_("Keywords ▼"), command=self._pick)
+        self.pick = ttk.Button(buttons, text=_("Keywords ▾"), command=self._pick)
         self.pick.pack(side="right", padx=(0, 10))
         tabs.add(frame, text=_("Preview"))
         self.refresh()

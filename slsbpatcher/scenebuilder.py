@@ -10,8 +10,7 @@ from pathlib import Path
 
 from . import i18n
 
-_ = i18n._
-_fmt = i18n._fmt
+_lazy = i18n.lazy  # an error's words stay English in reports and the log
 
 EXE = "scene_builder_cli.exe" if os.name == "nt" else "scene_builder_cli"
 
@@ -47,8 +46,8 @@ def find(explicit: str | None = None) -> Path:
         if candidate.is_file():
             return candidate.resolve()
     raise SceneBuilderError(
-        _fmt("%(exe)s not found. Put it in %(folder)s, pass --scene-builder, or set SLSB_CLI.",
-             exe=EXE, folder=base / "bin"))
+        _lazy("%(exe)s not found. Put it in %(folder)s, pass --scene-builder, or set SLSB_CLI.",
+              exe=EXE, folder=base / "bin"))
 
 
 SHARED = "SLSB Conversions"  # the folder `convert --unified` writes every pack into
@@ -96,6 +95,6 @@ def run(exe: Path, *args: str | Path) -> str:
     output = (result.stdout + result.stderr).strip()
     log.debug("scene_builder_cli %s: exit code %d", args[0], result.returncode)
     if result.returncode != 0:
-        raise SceneBuilderError(_fmt("scene_builder_cli %(command)s failed: %(output)s",
-                                     command=args[0], output=output))
+        raise SceneBuilderError(_lazy("scene_builder_cli %(command)s failed: %(output)s",
+                                      command=args[0], output=output))
     return output

@@ -8,6 +8,7 @@ import time
 import unittest
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -620,6 +621,71 @@ class RuleTests(unittest.TestCase):
             self.assertFalse(armor.MINOR.search(name), name)
 
 
+class WordsTests(unittest.TestCase):
+    """One text for both readers: English in the report, translated where the window shows it."""
+
+    def setUp(self):
+        saved = (dict(i18n._catalog), i18n._plural, i18n._lang)
+
+        def restore():
+            i18n._catalog.clear()
+            i18n._catalog.update(saved[0])
+            i18n._plural, i18n._lang = saved[1], saved[2]
+
+        self.addCleanup(restore)
+        i18n._catalog.clear()
+        i18n._plural = None
+
+    def test_what_the_window_translates_is_in_the_template(self):
+        """A keyword, a groin state or a region added without its mark would stay English for good."""
+        template = Path(__file__).resolve().parent.parent / "slsbpatcher" / "language" / "slsbpatcher.pot"
+        text = template.read_text(encoding="utf-8")
+        words = [when for family in armor.MEASURED.values() for _name, when in family]
+        words += [*armor.GROIN.values(), *coverage.REGIONS]
+        self.assertEqual([word for word in words if f'msgid "{word}"\n' not in text], [])
+
+    def test_the_kid_folder_problem(self):
+        files = SimpleNamespace(kid_unread=[f"{letter}_KID.ini" for letter in "abcdefg"], kid_version=(5, 0, 1),
+                                kid_folder=armor.KID_FOLDER)
+        problem = armor._unread(files)
+        self.assertEqual(problem, (
+            "KID 5.0.1 only reads files in Data/KeywordItemDistributor, and 7 KID files of other mods are in the Data "
+            "folder itself, so their keywords are missing: a_KID.ini, b_KID.ini, c_KID.ini, d_KID.ini, e_KID.ini and "
+            "2 more. Update those mods, or let powerofthree's Config Updater move the files, then run slsbPatcher again"))
+        older = armor._unread(SimpleNamespace(kid_unread=["a_KID.ini"], kid_version=(4, 1, 0), kid_folder=""))
+        self.assertEqual(older, (
+            "KID 4.1.0 only reads files in the Data folder itself, and 1 KID file of other mods is in "
+            "Data/KeywordItemDistributor, so their keywords are missing: a_KID.ini. Update KID to version 5 or later, "
+            "then run slsbPatcher again"))
+        i18n._catalog.update({"the Data folder itself": "DATA", "%(names)s and %(count)d more": "%(names)s +%(count)d",
+                              "Update KID to version 5 or later": "UPDATE"})
+        self.assertIn("are in DATA, so their keywords are missing: a_KID.ini, b_KID.ini, c_KID.ini, d_KID.ini, e_KID.ini +2.",
+                      i18n.shown(problem))
+        self.assertIn("a_KID.ini. UPDATE, then run", i18n.shown(older))
+        self.assertIn("the Data folder itself", problem)  # the report's line did not change with the language
+
+    def test_a_reason_out_of_the_cache_is_the_same_text(self):
+        def odd(_body, _meshes):
+            raise ValueError("bad mesh")
+
+        reason = armor._try(odd, None, [])
+        self.assertEqual(reason, "cannot be measured, ValueError: bad mesh")
+        note = armor._note(json.loads(json.dumps(reason)))  # as the cache hands it back
+        self.assertEqual(note, reason)
+        i18n._catalog["cannot be measured, %(error)s"] = "nicht messbar, %(error)s"
+        self.assertEqual(i18n.shown(note), "nicht messbar, ValueError: bad mesh")
+        self.assertEqual(i18n.shown(armor._note("x.nif is not a mesh")), "x.nif is not a mesh")
+
+    def test_every_groin_state_has_its_words(self):
+        for state, words in armor.GROIN.items():
+            self.assertEqual(armor.groin_words(SimpleNamespace(women="", men=state)), f"On a man the groin is {words}.")
+        i18n._catalog.update({"covered, also under the skirt": "LINED", "man": "MAN"})
+        self.assertEqual(armor.groin_words(SimpleNamespace(women="", men="lined"), i18n._fmt), "On a MAN the groin is LINED.")
+        self.assertEqual(armor._and(["chest", "belly", "groin"]), "chest, belly and groin")
+        i18n._catalog.update({"belly": "BELLY", " and ": " + "})
+        self.assertEqual(armor._and(["chest", "belly", "groin"], i18n._fmt), "chest, BELLY + groin")
+
+
 class LoadOrderTests(unittest.TestCase):
     """Tests on a made-up load order, scanned once."""
     PLUGINS = MAKE = None
@@ -746,6 +812,25 @@ class ArmorRunTests(LoadOrderTests):
             self.assertIn(by_name[name].measured, (None, picture.look.measured), name)
         self.assertIn("never tagged", armor.picture(by_name["Teenager Strap"], self.found))
         self.assertIn("not in the load order", armor.picture(by_name["Lost Dress"], self.found))
+
+    def test_a_problem_is_english_in_the_report_and_translated_in_the_window(self):
+        minor = next(o.key for o in self.found.all() if o.minor)
+        options = self.options(dry_run=True, by_hand={minor: {"EroticArmor": True}})
+        outcome = armor.execute(options, self.found)
+        [problem] = outcome.problems
+        self.assertRegex(problem,
+                         r"^Teenager Strap \(0x[0-9A-Fa-f]+~Outfits\.esp\): named for a child or teenager, never tagged$")
+        words = {"named for a child or teenager, never tagged": "KIND", "%(item)s: %(note)s": "%(item)s = %(note)s",
+                 "its mesh is not in the load order": "FEHLT", "No preview: %(note)s.": "Nichts: %(note)s."}
+        with mock.patch.dict(i18n._catalog, words):
+            self.assertRegex(i18n.shown(problem), r"^Teenager Strap \(.+\) = KIND$")
+            self.assertEqual(sorted(i18n.shown(note) for note in armor.not_measured(self.found)), ["FEHLT", "KIND"])
+            lost = next(o for o in self.found.outfits if o.name == "Lost Dress")
+            self.assertEqual(armor.picture(lost, self.found), "Nichts: FEHLT.")
+            self.assertEqual((armor.shows(lost), armor.shows(lost, i18n._fmt)), ("its mesh is not in the load order", "FEHLT"))
+            report = "\n".join(armor.execute(options, self.found).report)
+        self.assertIn("named for a child or teenager, never tagged", report)
+        self.assertNotIn("KIND", report)
 
     def test_nothing_to_write_makes_no_folder(self):
         outcome = armor.execute(self.options("none", skip_plugins=["outfits.esp"]), self.found)
@@ -1133,10 +1218,18 @@ class FullOrderTests(LoadOrderTests):
                 options.keywords.toggle(armor.SLA)  # some are on: all off, then all on
                 options.keywords.toggle(armor.SLA)
                 self.assertEqual(page.withheld, set())
+                self.assertEqual(options.language_var.get(), "Same as Windows")  # nothing saved yet
+                options.language_var.set("简体中文 zh_CN")
                 options._ok()
                 self.assertEqual((options.result, page.withheld), ("preview", {name for name, _ in armor.MEASURED[armor.TNG]}))
+                self.assertEqual(saved[-1]["language"], "zh_CN")
                 app._changed()
                 wait(lambda: not any(k.startswith("TNG_") for d in page.outcome.decisions for k in d.keywords))
+                options = gui.OptionsDialog(app)  # before a restart: the choice made, and the way back
+                self.assertEqual(options.language_var.get(), "简体中文 zh_CN")
+                options.language_var.set("Same as Windows")
+                options._ok()
+                self.assertNotIn("language", saved[-1])
             finally:
                 app._close()
         self.assertEqual(failed, [])

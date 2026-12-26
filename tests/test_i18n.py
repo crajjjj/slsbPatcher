@@ -2,6 +2,7 @@
 
 Run: py -m unittest discover -s tests
 """
+import contextlib
 import io
 import os
 import sys
@@ -120,6 +121,74 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(i18n._fmt("100% done"), "100% done")
 
 
+class LazyTests(unittest.TestCase):
+    """Text for a report, the log or an error: English as a string, translated where it is shown."""
+
+    def setUp(self):
+        self._saved = (dict(i18n._catalog), i18n._plural, i18n._lang)
+        i18n._catalog.clear()
+        i18n._plural = None
+
+    def tearDown(self):
+        i18n._catalog.clear()
+        i18n._catalog.update(self._saved[0])
+        i18n._plural, i18n._lang = self._saved[1], self._saved[2]
+
+    def test_as_a_string_it_is_english_whatever_the_language(self):
+        i18n._merge(po('msgid "not a folder: %(path)s"', 'msgstr "kein Ordner: %(path)s"'))
+        text = i18n.lazy("not a folder: %(path)s", path="X:/a")
+        self.assertEqual(text, "not a folder: X:/a")
+        self.assertEqual(f"scan failed, {text}", "scan failed, not a folder: X:/a")
+        self.assertEqual(str(FileNotFoundError(text)), "not a folder: X:/a")
+        self.assertEqual(i18n.shown(text), "kein Ordner: X:/a")
+
+    def test_an_error_raised_with_it_is_shown_translated(self):
+        i18n._merge(po('msgid "not a folder: %(path)s"', 'msgstr "kein Ordner: %(path)s"', "",
+                       'msgid "Failed: %(error)s"', 'msgstr "Fehler: %(error)s"'))
+        error = RuntimeError(i18n.lazy("not a folder: %(path)s", path="X:/a"))
+        self.assertEqual(i18n.shown(error), "kein Ordner: X:/a")
+        self.assertEqual(i18n._fmt("Failed: %(error)s", error=error), "Fehler: kein Ordner: X:/a")
+        self.assertEqual(i18n.shown(OSError("disk full")), "disk full")  # an error of somebody else's
+
+    def test_text_inside_text_is_translated_with_it(self):
+        i18n._merge(po('msgid "its mesh is gone"', 'msgstr "Netz fehlt"', "",
+                       'msgid "%(item)s: %(note)s"', 'msgstr "%(item)s - %(note)s"'))
+        problem = i18n.lazy("%(item)s: %(note)s", item="Boots", note=i18n.lazy("its mesh is gone"))
+        self.assertEqual(problem, "Boots: its mesh is gone")
+        self.assertEqual(i18n.shown(problem), "Boots - Netz fehlt")
+
+    def test_two_english_forms_and_the_plural_of_the_language(self):
+        one = i18n.lazy_n("%(n)d file is missing", "%(n)d files are missing", 1, n=1)
+        many = i18n.lazy_n("%(n)d file is missing", "%(n)d files are missing", 3, n=3)
+        self.assertEqual((one, many), ("1 file is missing", "3 files are missing"))
+        i18n._merge(po('msgid ""', 'msgstr ""', '"Plural-Forms: nplurals=1; plural=0;' + BS + 'n"', "",
+                       'msgid "%(n)d file is missing"', 'msgid_plural "%(n)d files are missing"',
+                       'msgstr[0] "%(n)d 个文件缺失"'))
+        self.assertEqual((i18n.shown(one), i18n.shown(many)), ("1 个文件缺失", "3 个文件缺失"))
+
+    def test_a_marked_table_entry_is_english_until_it_is_shown(self):
+        entry = i18n.N_("covers the chest")
+        self.assertIs(type(entry), str)
+        i18n._merge(po('msgid "covers the chest"', 'msgstr "bedeckt die Brust"'))
+        self.assertEqual(entry, "covers the chest")
+        self.assertEqual(i18n.shown(entry), "bedeckt die Brust")
+        self.assertEqual(i18n.shown("not a text of ours"), "not a text of ours")
+        self.assertEqual(i18n.shown(3), "3")
+
+    def test_a_broken_translation_falls_back_to_english(self):
+        i18n._merge(po('msgid "not a folder: %(path)s"', 'msgstr "kein Ordner: %(pfad)s"'))
+        self.assertEqual(i18n.shown(i18n.lazy("not a folder: %(path)s", path="X:/a")), "not a folder: X:/a")
+
+    def test_an_error_is_kept_as_its_words(self):
+        """The object would keep its traceback, and the frames of a scan, alive in a list of problems."""
+        try:
+            raise OSError("disk full")
+        except OSError as error:
+            text = i18n.lazy("cannot read %(name)s: %(error)s", name="a.ini", error=error)
+        self.assertEqual(text, "cannot read a.ini: disk full")
+        self.assertEqual(text.values["error"], "disk full")
+
+
 class LayerTests(unittest.TestCase):
     """The three folders, and that the later ones win."""
 
@@ -210,6 +279,23 @@ class LayerTests(unittest.TestCase):
             extra = extras[name]
             destinations = [extra[index + 1] for index, arg in enumerate(extra) if arg == "--add-data"]
             self.assertTrue(any(path.endswith(f"{os.pathsep}language/zh_CN") for path in destinations))
+
+    def test_the_translators_download_is_the_template_and_its_instructions(self):
+        import importlib.util
+        import zipfile
+
+        path = Path(__file__).resolve().parent.parent / "scripts" / "build.py"
+        spec = importlib.util.spec_from_file_location("_build", path)
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        with tempfile.TemporaryDirectory() as folder:
+            archive = build.template_zip(Path(folder))
+            self.assertEqual(archive.name, f"slsbPatcher-{build.__version__}-translation-template.zip")
+            with zipfile.ZipFile(archive) as packed:
+                self.assertEqual(sorted(packed.namelist()), ["README.txt", "slsbpatcher.pot"])
+                template = path.parent.parent / "slsbpatcher" / "language" / "slsbpatcher.pot"
+                self.assertEqual(packed.read("slsbpatcher.pot"), template.read_bytes())
+                self.assertIn(b"language\\de\\slsbpatcher.po", packed.read("README.txt"))
 
 
 class LanguageTests(unittest.TestCase):
@@ -322,6 +408,50 @@ class ExtractTests(unittest.TestCase):
         found = self.entries_of('_fmt("%(n)d pack", n=2)\n_fmt(_n("%(n)d tag", "%(n)d tags", n), n=n)\n')
         self.assertEqual([(e.msgid, e.msgid_plural) for e in found],
                          [("%(n)d pack", None), ("%(n)d tag", "%(n)d tags")])
+
+    def test_text_that_stays_english_in_reports_is_collected_too(self):
+        found = self.entries_of('_lazy("not a folder: %(path)s", path=folder)\n'
+                                'WHEN = {"AND_Bra": N_("covers the chest")}\n'
+                                '_lazy_n("%(n)d file", "%(n)d files", count, n=count)\n'
+                                'i18n.lazy("spelled out")\n')
+        self.assertEqual(sorted((e.msgid, e.msgid_plural) for e in found),
+                         [("%(n)d file", "%(n)d files"), ("covers the chest", None),
+                          ("not a folder: %(path)s", None), ("spelled out", None)])
+
+    def test_update_keeps_translations_and_sets_aside_what_left_the_source(self):
+        """A .po follows the template; nothing a translator wrote is thrown away."""
+        import shutil
+
+        package = self.root / "pkg"
+        (package / "language" / "xx").mkdir(parents=True)
+        (package / "__init__.py").write_text('__version__ = "9.9"\n', encoding="utf-8")
+        shutil.copy(self.script.PACKAGE / "i18n.py", package / "i18n.py")  # read_po parses with it
+        (package / "sample.py").write_text('_("Kept")\n_("New")\n_n("%(n)d tag", "%(n)d tags", n)\n', encoding="utf-8")
+        target = package / "language" / "xx" / "slsbpatcher.po"
+        plural = "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 ? 1 : 2);"
+        target.write_bytes(po('msgid ""', 'msgstr ""', '"Project-Id-Version: slsbPatcher 0.1' + BS + 'n"',
+                              '"Language: xx' + BS + 'n"', '"Plural-Forms: ' + plural + BS + 'n"', "",
+                              'msgid "Gone"', 'msgstr "weg"', "", 'msgid "Kept"', 'msgstr "behalten"'))
+        saved = {name: getattr(self.script, name) for name in ("ROOT", "PACKAGE", "LANGUAGE", "POT", "FRAMEWORK_MSGIDS")}
+        self.script.ROOT, self.script.PACKAGE, self.script.LANGUAGE = self.root, package, package / "language"
+        self.script.POT, self.script.FRAMEWORK_MSGIDS = package / "language" / "slsbpatcher.pot", []
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                for _round in range(2):  # a second run changes nothing
+                    self.assertEqual(self.script.cmd_update(None), 0)
+            entries = self.script.read_po(target)
+            count = self.script._plural_count(target)
+        finally:
+            for name, value in saved.items():
+                setattr(self.script, name, value)
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("1 of 3 translated, 2 to translate", out.getvalue())
+        self.assertEqual({key[0]: entry["forms"].get(0, "") for key, entry in entries.items()},
+                         {"Kept": "behalten", "New": "", "%(n)d tag": ""})
+        self.assertEqual(count, 3)  # the header is the translator's
+        self.assertEqual([text.count(line) for line in ('"Language: xx', "slsbPatcher 9.9", 'msgstr[2] ""')], [1, 1, 1])
+        self.assertEqual([text.count(line) for line in ('#~ msgid "Gone"', '#~ msgstr "weg"')], [1, 1])
 
     def test_framework_msgids_are_in_the_template(self):
         """argparse's own wording is not in our source, so gather() has to add it by hand."""

@@ -12,6 +12,11 @@ can correct one line without restating the rest):
 
 With no file for the chosen language every call returns its English argument unchanged, so
 the program behaves exactly as it did before translations existed.
+
+Reports, slsbPatcher.log and the text of an error stay English in every language: they are
+what a user sends along with a bug report. Text that goes into one of those and is also shown
+in the window is made with lazy() or marked with N_(): as a str it is English, and shown()
+gives the translation where the window puts it on screen.
 """
 from __future__ import annotations
 
@@ -217,12 +222,6 @@ def _system_language() -> str:
         buffer = ctypes.create_unicode_buffer(85)  # LOCALE_NAME_MAX_LENGTH
         if kernel32.GetLocaleInfoW(language, 0x5C, buffer, len(buffer)):  # LOCALE_SNAME
             return buffer.value
-        # Older systems without GetLocaleInfoW: ask for the preferred UI language list.
-        size = ctypes.c_ulong(0)
-        if kernel32.GetUserPreferredUILanguages(0x8, ctypes.byref(size), None, ctypes.byref(size)) and size.value:
-            names = ctypes.create_unicode_buffer(size.value)
-            if kernel32.GetUserPreferredUILanguages(0x8, ctypes.byref(size), names, ctypes.byref(size)):
-                return names.value.split("\0")[0]
     except (AttributeError, OSError):
         pass
     return ""
@@ -332,15 +331,91 @@ def _n(singular: str, plural: str, n: int) -> str:
 
 
 def _fmt(message: str, **values) -> str:
-    """Translate and fill in %(name)s placeholders, falling back rather than raising."""
+    """Translate and fill in %(name)s placeholders, falling back rather than raising.
+
+    A value that is a Text, or an error raised with one, goes in translated as well.
+    """
+    return _filled(_(message), message, {name: _for_window(value) for name, value in values.items()})
+
+
+def _filled(translated: str, message: str, values: dict) -> str:
     try:
-        return _(message) % values
+        return translated % values
     except (KeyError, ValueError, TypeError) as error:
         logging.getLogger(__name__).warning("bad translation for %r: %s", message, error)
-    try:  # the English text itself may hold a stray % (100% done)
+    return _english(message, values)
+
+
+def _english(message: str, values: dict) -> str:
+    try:
         return message % values
-    except (KeyError, ValueError, TypeError):
+    except (KeyError, ValueError, TypeError):  # the English text itself may hold a stray % (100% done)
         return message
+
+
+class Text(str):
+    """An English sentence that can also be said in the language in use.
+
+    As a str it is the English sentence, filled in: a report line, a log line, an f-string or
+    an exception made from it reads the same in every language. shown() says it in the
+    language the window is in.
+    """
+
+    def __new__(cls, message: str, values: dict | None = None, many: tuple[str, int] | None = None):
+        # An error is kept as its words: the object would hold its traceback, and with it the
+        # frames of a whole scan, for as long as the line is listed.
+        values = {name: _words(value) for name, value in (values or {}).items()}
+        english = many[0] if many and many[1] != 1 else message
+        self = super().__new__(cls, _english(english, values))
+        self.message, self.values, self.many = message, values, many
+        return self
+
+    def shown(self) -> str:
+        translated = _n(self.message, *self.many) if self.many else _(self.message)
+        return _filled(translated, self.message, {name: _for_window(value) for name, value in self.values.items()})
+
+
+def _words(value):
+    """An error as the Text it was raised with, or as its message; anything else as it is."""
+    if isinstance(value, BaseException):
+        first = value.args[0] if value.args else None
+        return first if isinstance(first, Text) else str(value)
+    return value
+
+
+def _for_window(value):
+    value = _words(value)
+    return value.shown() if isinstance(value, Text) else value
+
+
+def lazy(message: str, /, **values) -> Text:
+    """_fmt() for a sentence that also goes into a report, the log or an error: see Text."""
+    return Text(message, values)
+
+
+def lazy_n(singular: str, plural: str, n: int, /, **values) -> Text:
+    """lazy() for a sentence with two English forms, chosen by n (a placeholder may be named n too)."""
+    return Text(singular, values, (plural, n))
+
+
+def N_(message: str) -> str:
+    """Marks a sentence in a table for the translators and leaves it English.
+
+    The table stays what reports and code read; the window shows an entry with shown().
+    """
+    return message
+
+
+def shown(value) -> str:
+    """A value as the window shows it.
+
+    A Text, or an error raised with one, in the language in use. A plain string is looked up
+    whole, which is how a table entry marked with N_() is translated. Anything else is str().
+    """
+    value = _words(value)
+    if isinstance(value, Text):
+        return value.shown()
+    return _(value) if isinstance(value, str) else str(value)
 
 
 def harden_console() -> None:

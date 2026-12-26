@@ -216,7 +216,8 @@ class App:
         self.official = bool(s.get("official_tags", False))
         self.author = s.get("author", "")
         self.scene_builder = s.get("scene_builder", "")
-        self.language = i18n.current()  # as loaded by launch(); Options may change it for next time
+        saved = s.get("language")  # the choice in Options, "" for the language of Windows; shows after a restart
+        self.language = saved if isinstance(saved, str) else ""
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *_: self._fill_page())
         self.status_var = tk.StringVar()
@@ -303,7 +304,7 @@ class App:
         self.packs_tree = self._tree(packs, (("tick", "", 34, False, "center"), ("num", "", 36, False, "e"),
                                              ("name", _("Name"), 210, True, "w"), ("mod", _("Mod"), 210, True, "w"),
                                              ("count", _("Animations"), 86, False, "e"),
-                                             ("status", _("What happens"), 360, True, "w")))
+                                             ("status", _("What happens"), 330, True, "w")))
         self.packs_tree.bind("<Button-1>", lambda e: self._on_click(e, self.packs_tree, self._pack_on, self._set_pack))
         self.packs_tree.bind("<Button-3>", self._pack_menu)
         self.packs_tree.bind("<Double-1>", self._pack_double_click)
@@ -883,7 +884,7 @@ class App:
                               profile=instance.selected_profile()) if instance else str(path))
         for caption in (self.caption, self.armor.caption):
             caption.configure(text=_fmt("Load order: %(inputs)s   →   output: %(out)s",
-                                        inputs=_joined(parts), out=self.out))
+                                        inputs=_("; ").join(parts), out=self.out))
 
     # ------------------------------------------------------------------ report
 
@@ -1097,7 +1098,7 @@ class App:
             runlog.write([details])  # the report pane is gone once the window closes
             self._append_report(details, page)
             self._say(page, _fmt("Failed: %(error)s", error=error), _("Run"))
-            messagebox.showerror("slsbPatcher", str(error))
+            messagebox.showerror("slsbPatcher", i18n.shown(error))
         elif kind == "idle":
             self.busy = False
             self.run_button.configure(state="normal")
@@ -1187,7 +1188,12 @@ class OptionsDialog(tk.Toplevel):
         self.author_var = tk.StringVar(value=app.author)
         self.sb_var = tk.StringVar(value=app.scene_builder)
         self.out_var = tk.StringVar(value=app.out)
-        self.language_var = tk.StringVar(value=self._language_label(self.language))
+        codes = i18n.available()
+        if self.language and self.language not in codes:
+            codes.append(self.language)  # its file is gone: still the choice until another is picked
+        self.languages = {_("Same as Windows"): "", **{self._language_label(code): code for code in codes}}
+        self.language_var = tk.StringVar(
+            value=next(label for label, code in self.languages.items() if code == self.language))
         self._build()
         self.update_idletasks()
         # As tall as its content, but never taller than the screen: the body scrolls instead.
@@ -1223,12 +1229,13 @@ class OptionsDialog(tk.Toplevel):
 
     @staticmethod
     def _language_label(code: str) -> str:
-        """A language's own name for itself, with the code kept so the choice can be read back."""
+        """A language's own name for itself, with its code."""
         names = {"en": "English", "zh_CN": "简体中文", "zh_TW": "繁體中文"}
         return names.get(code, code) + " " + code
 
     def _language_code(self) -> str:
-        return (self.language_var.get() or " ").split(" ")[-1]
+        """The code of the language picked in the box, "" for the language of Windows."""
+        return self.languages.get(self.language_var.get(), self.language)
 
     def _language_changed(self, _event=None) -> None:
         if self._language_code() == self.language:
@@ -1356,7 +1363,7 @@ class OptionsDialog(tk.Toplevel):
         frame.grid(row=6, column=0, sticky="ew", pady=(10, 0))
         ttk.Label(frame, text=_("Language")).grid(row=0, column=0, sticky="w")
         self.language_box = ttk.Combobox(frame, textvariable=self.language_var, state="readonly", width=26,
-                                        values=[self._language_label(code) for code in i18n.available()])
+                                        values=list(self.languages))
         self.language_box.grid(row=0, column=1, sticky="w", padx=(8, 0))
         self.language_box.bind("<<ComboboxSelected>>", self._language_changed)
         ttk.Label(frame, style="Muted.TLabel", wraplength=700, justify="left",
@@ -1491,8 +1498,11 @@ class OptionsDialog(tk.Toplevel):
         app.zip, app.author = self.zip_var.get(), self.author_var.get()
         app.scene_builder, app.out = self.sb_var.get(), self.out_var.get().strip() or str(install.default_out())
         chosen = self._language_code()
-        if chosen and chosen != app.language:  # read back by i18n.resolve_language on the next start
-            app.settings["language"] = chosen
+        if chosen != app.language:  # read back by i18n.resolve_language on the next start
+            app.language = chosen
+            app.settings.pop("language", None)  # without the key slsbPatcher follows Windows
+            if chosen:
+                app.settings["language"] = chosen
         app._remember()
         self.result = "scan" if rescan else ("preview" if changed else None)
         self.destroy()

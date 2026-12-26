@@ -140,7 +140,7 @@ def main(argv=None, explorer: bool = False) -> int:
         out = Path.cwd() / install.OUTPUT_MOD
     refusal = None if args.dry_run else engine.out_refusal(out)
     if refusal:
-        print(refusal)
+        print(i18n.shown(refusal))
         return 2
     if args.armor:
         return _armor(args, out)
@@ -154,8 +154,8 @@ def main(argv=None, explorer: bool = False) -> int:
     try:
         outcome = engine.execute(options)
     except scenebuilder.SceneBuilderError as error:
-        runlog.write([str(error)])
-        print(error)
+        runlog.write([str(error)])  # English in the log, like the report
+        print(i18n.shown(error))
         return 2
     runlog.write(outcome.report)
     print("\n".join(outcome.summary if args.summary else outcome.report))

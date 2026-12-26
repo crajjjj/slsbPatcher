@@ -1,11 +1,13 @@
 """Build the translation template and check translations. Run: py scripts/i18n.py <command>
 
-  extract   scan the source for _(), _n() and _say() calls, write slsbpatcher/language/slsbpatcher.pot
+  extract   scan the source for the texts to translate, write slsbpatcher/language/slsbpatcher.pot
+  update    bring every language's .po in line with that template, keeping its translations
   check     compare the translations with the template; exit code 1 when something is off
   stats     print how much of each language is translated
 
-Only _("...."), _n("....", "....", n) and _fmt("....", ...) with literal arguments are
-collected. A string that is not wrapped in one of those is never extracted, which is what
+Only _("...."), _n("....", "....", n), _fmt("....", ...), and their kin for text that stays
+English in reports (_lazy, _lazy_n, N_, _say), are collected, and only with literal
+arguments. A string that is not wrapped in one of those is never extracted, which is what
 keeps pack names, action-log verbs, official tags and on-disk paths out of the translators'
 hands. FRAMEWORK_MSGIDS adds the wording argparse itself prints (usage:, options:, ...),
 which reaches the translators through argparse._ set by slsbpatcher.i18n.
@@ -57,6 +59,8 @@ FRAMEWORK_MSGIDS = [
     "unrecognized arguments: %s",
     "%(prog)s: error: %(message)s\n",
 ]
+# What slsbpatcher/i18n.py calls the functions the modules alias with a leading underscore.
+ALIASES = {"_": "_", "_n": "_n", "_fmt": "_fmt", "N_": "N_", "lazy": "_lazy", "lazy_n": "_lazy_n"}
 HEADER_FIELDS = [
     ("Project-Id-Version", "slsbPatcher {version}"),
     ("MIME-Version", "1.0"),
@@ -114,28 +118,36 @@ def collect(path: Path, problems: list[str]) -> list[Entry]:
         if not isinstance(node, ast.Call):
             continue
         name = node.func.id if isinstance(node.func, ast.Name) else None
+        if (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "i18n"):
+            name = ALIASES.get(node.func.attr)  # i18n.lazy("....") without a module-level alias
         where = "%s:%d" % (rel, node.lineno)
-        if name == "_":
+        if name in ("_", "N_"):
+            # N_("....") marks a table entry: English where it stands, translated by shown().
             if len(node.args) != 1 or node.keywords:
-                problems.append("%s: _() takes exactly one argument" % where)
+                problems.append("%s: %s() takes exactly one argument" % (where, name))
                 continue
             text = _literal(node.args[0], where, problems)
             if text is not None:
                 found.append(Entry(text, location=where))
-        elif name == "_n":
-            if len(node.args) != 3 or node.keywords:
-                problems.append("%s: _n() takes three arguments: singular, plural, n" % where)
+        elif name in ("_n", "_lazy_n"):
+            # _lazy_n(one, many, n, name=value) is _n() for a sentence that also goes into a
+            # report or the log, so it carries its values with it.
+            if len(node.args) != 3 or (node.keywords and name == "_n"):
+                problems.append("%s: %s() takes three arguments: singular, plural, n" % (where, name))
                 continue
             singular = _literal(node.args[0], where, problems)
             plural = _literal(node.args[1], where, problems)
             if singular is not None and plural is not None:
                 found.append(Entry(singular, plural, location=where))
-        elif name in ("_fmt", "_say"):
+        elif name in ("_fmt", "_say", "_lazy"):
             # _fmt("....", name=value) is _() plus % substitution; the first argument is the
             # msgid. _fmt(_n(one, many, n), ...) needs nothing new: ast.walk reaches the inner
             # _n() call on its own.
             # _say() is the same shape with a translator passed beside it (armor.py): the first
             # argument is the English message, translated only when the window asks for it.
+            # _lazy() is _fmt() for a sentence that stays English in reports, the log and
+            # errors (slsbpatcher/i18n.py, Text).
             if not node.args:
                 problems.append("%s: %s() needs the message as its first argument" % (where, name))
                 continue
@@ -187,22 +199,28 @@ def header(lang: str) -> list[str]:
     return body
 
 
-def render(entries: dict[tuple[str, str | None], Entry], lang: str) -> str:
-    lines = header(lang) + [""]
+def render(entries: dict[tuple[str, str | None], Entry], lang: str, translated: dict | None = None,
+           head: list[str] | None = None, forms: int | None = None) -> str:
+    """The template; with `translated` (what read_po gives), a language's file in the same order."""
+    lines = (head or header(lang)) + [""]
     for key in sorted(entries, key=lambda k: (k[0].lower(), k[0])):
         entry = entries[key]
+        done = (translated or {}).get(key) or {"forms": {}, "fuzzy": False}
         for location in dict.fromkeys(entry.locations):
             lines.append("#: %s" % location)
-        lines.append("#, python-format")
-        lines.append("msgid " + _quote(entry.msgid))
-        if entry.msgid_plural is None:
-            lines.append('msgstr ""')
-        else:
-            lines.append("msgid_plural " + _quote(entry.msgid_plural))
-            for index in range(_nplurals(lang)):
-                lines.append('msgstr[%d] ""' % index)
+        lines.append("#, fuzzy, python-format" if done["fuzzy"] else "#, python-format")
+        lines += _fields(key, done["forms"], forms or _nplurals(lang))
         lines.append("")
     return "\n".join(lines)
+
+
+def _fields(key: tuple[str, str | None], forms: dict[int, str], count: int) -> list[str]:
+    """The msgid and msgstr lines of one entry."""
+    lines = ["msgid " + _quote(key[0])]
+    if key[1] is None:
+        return lines + ["msgstr " + _quote(forms.get(0, ""))]
+    lines.append("msgid_plural " + _quote(key[1]))
+    return lines + ["msgstr[%d] %s" % (index, _quote(forms.get(index, ""))) for index in range(count)]
 
 
 def _nplurals(lang: str) -> int:
@@ -220,6 +238,46 @@ def cmd_extract(_args) -> int:
     POT.write_text(render(entries, "en"), encoding="utf-8")
     templates = sum(1 for entry in entries.values() if entry.msgid_plural is not None)
     print("wrote %s: %d messages (%d of them plural)" % (POT.relative_to(ROOT).as_posix(), len(entries), templates))
+    return 0
+
+
+def cmd_update(_args) -> int:
+    """Rewrite every .po in the template's order, with the template's source lines.
+
+    A translation stays with its msgid. A text that is new in the source appears with an empty
+    msgstr, which is what check then lists; one that left the source moves to the end as a
+    "#~" comment, so its wording is at hand when the English was only reworded.
+    """
+    entries, problems = gather()
+    for problem in problems:
+        print("  " + problem, file=sys.stderr)
+    if problems:
+        print("%d call(s) cannot be extracted; fix them first." % len(problems), file=sys.stderr)
+        return 1
+    for po in sorted(LANGUAGE.glob("*/*.po")):
+        lang = po.parent.name
+        translated = read_po(po)
+        count = _plural_count(po) or _nplurals(lang)
+        old = po.read_text(encoding="utf-8-sig").split("\n")
+        # The file's own header: its Language and Plural-Forms are the translator's.
+        head = old[:old.index("")] if "" in old else header(lang)
+        head = [re.sub(r"Project-Id-Version: .*?(\\n)", "Project-Id-Version: slsbPatcher %s\\1" % version(), line)
+                for line in head]
+        gone = []
+        for line in old:  # what earlier updates set aside
+            if line.startswith("#~"):
+                gone += ([""] if line.startswith("#~ msgid ") and gone else []) + [line]
+        dropped = 0
+        for key in sorted(set(translated) - set(entries)):
+            if any(translated[key]["forms"].values()):
+                fields = "\n".join(_fields(key, translated[key]["forms"], count))
+                gone += ([""] if gone else []) + ["#~ " + line for line in fields.split("\n")]
+                dropped += 1
+        text = render(entries, lang, translated, head, count)
+        po.write_text(text + ("\n" + "\n".join(gone) + "\n" if gone else ""), encoding="utf-8")
+        todo = sum(1 for key in entries if not any((translated.get(key) or {"forms": {}})["forms"].values()))
+        print("updated %s: %d of %d translated, %d to translate, %d set aside as no longer used"
+              % (po.relative_to(ROOT).as_posix(), len(entries) - todo, len(entries), todo, dropped))
     return 0
 
 
@@ -384,6 +442,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="i18n", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("extract", help="write slsbpatcher/language/slsbpatcher.pot from the source").set_defaults(func=cmd_extract)
+    sub.add_parser("update", help="bring every .po in line with the template").set_defaults(func=cmd_update)
     check = sub.add_parser("check", help="fail when the translations do not match the source")
     check.add_argument("-q", "--quiet", action="store_true", help="say nothing when all is well")
     check.set_defaults(func=cmd_check)

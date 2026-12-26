@@ -1,0 +1,47 @@
+slsbPatcher: translating the window and the command line
+=========================================================
+
+slsbpatcher.pot is the template: every English text of slsbPatcher, each with an
+empty translation beside it.
+
+1. Beside slsbPatcher.exe, make a folder "language", and in it a folder named
+   after your language. Copy the template there as slsbpatcher.po:
+
+       language\de\slsbpatcher.po
+
+   The name is the language code Windows uses, with an underscore before a
+   region: de, fr, es, it, ru, pl, ja, ko, pt_BR, zh_TW.
+
+2. Open the .po in Poedit (free, poedit.net) or in a text editor that saves
+   UTF-8. At the top, set the language and how it forms plurals. Poedit does
+   that for you. By hand, for German:
+
+       "Language: de\n"
+       "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+3. Translate. msgid is the English text and stays as it is. Write yours into
+   msgstr:
+
+       msgid "Cancel"
+       msgstr "Abbrechen"
+
+   - %(name)s, %(n)d and the like are values slsbPatcher fills in. Keep every
+     one of them, spelled the same. You may move them to where your language
+     wants them.
+   - An entry with msgid_plural has msgstr[0], msgstr[1] and so on: one for
+     each plural form of your language.
+   - An entry you leave empty shows in English.
+
+4. Start slsbPatcher. It follows the language of Windows. To pick one yourself,
+   use Menu > Options > Interface > Language, or start it with --lang de.
+
+Reports and slsbPatcher.log stay English in every language, so that a bug
+report reads the same for everyone.
+
+A new version of slsbPatcher can bring new texts, and a new template with it.
+In Poedit, "Translation > Update from POT file" adds them and keeps what you
+translated.
+
+A .po file is only text: it cannot run anything. To have your translation
+shipped with slsbPatcher, post it on the mod page:
+https://www.nexusmods.com/skyrimspecialedition/mods/202287

@@ -25,8 +25,7 @@ from pathlib import Path
 
 from . import __version__, actionlog, convert, gamedata, i18n, install, patcher, placement, scenebuilder, slr
 
-_ = i18n._
-_fmt = i18n._fmt
+_lazy = i18n.lazy  # a refusal's words stay English in the log; the window shows them translated
 
 log = logging.getLogger("slsbpatcher")
 MAX_NAMES = 40
@@ -369,13 +368,13 @@ def out_refusal(out: Path) -> str | None:
     if out_is_usable(out):
         return None
     if gamedata.under_mo2_vfs() and _in_game_data(out):
-        return _fmt("%(out)s is in the game's Data folder: under MO2, writing there changes other mods' files. "
-                    "Pick a mod folder, or leave the output folder unset so it follows MO2", out=out)
-    refusal = _fmt("%(out)s is not empty and is not an slsbPatcher output; pick another output folder", out=out)
+        return _lazy("%(out)s is in the game's Data folder: under MO2, writing there changes other mods' files. "
+                     "Pick a mod folder, or leave the output folder unset so it follows MO2", out=out)
     if mo2_place(out) == "mod":
-        refusal += _(", or an empty mod in MO2 (Executables, slsbPatcher, "
-                     "\"Create files in mod instead of overwrite\")")
-    return refusal
+        return _lazy("%(out)s is not empty and is not an slsbPatcher output; pick another output folder, or an "
+                     "empty mod in MO2 (Executables, slsbPatcher, \"Create files in mod instead of overwrite\")",
+                     out=out)
+    return _lazy("%(out)s is not empty and is not an slsbPatcher output; pick another output folder", out=out)
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:

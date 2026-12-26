@@ -8,10 +8,6 @@ from pathlib import Path
 CHECKED, UNCHECKED, MIXED = "☑", "☐", "▣"
 
 
-def count(number: int, one: str, many: str = "") -> str:
-    return f"{number} {one if number == 1 else (many or one + 's')}"
-
-
 def open_folder(path: Path) -> None:
     if path.is_file():
         subprocess.Popen(["explorer", "/select,", str(path)])

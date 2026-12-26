@@ -31,6 +31,11 @@ log = logging.getLogger("slsbpatcher")
 
 _ = i18n._
 _fmt = i18n._fmt
+# Reports and the log stay English, so what goes into them and into the window is English text
+# that knows its translation (_lazy), or a table entry marked for the translators (N_).
+N_ = i18n.N_
+_lazy = i18n.lazy
+_lazy_n = i18n.lazy_n
 
 KID_FILE = "slsbPatcher_Armor_KID.ini"
 KID_DLL = "SKSE/Plugins/po3_KeywordItemDistributor.dll"
@@ -59,40 +64,40 @@ HOME = {AND: "advanced nudity detection.es", SLA: "sexlabaroused.es", TNG: "then
         CAEKD: "caekd", ORF: "outfit recognition framework.es"}
 # What the measurement gives out, and when. Each can be turned off in the options.
 MEASURED = {
-    AND: (("AND_EffectivelyNaked", "chest, groin and butt are bare"),
-          ("AND_ArmorTop", "covers the chest"),
-          ("AND_Bra", "covers the chest, not the belly and the back"),
-          ("AND_ArmorTop_NoCover", "the chest is bare"),
-          ("AND_Bra_NoCover", "a bra that leaves the chest bare"),
-          ("AND_ArmorBottom", "covers groin and butt"),
-          ("AND_Underwear", "covers groin and butt, not the thighs and the belly"),
-          ("AND_Thong", "covers the groin, not the butt"),
-          ("AND_ArmorBottom_NoCover", "the groin is bare"),
-          ("AND_AssCurtain", "the groin is bare, the butt is not")),
-    SLA: (("EroticArmor", "chest and groin are bare"),
-          ("SLA_ArmorHalfNaked", "chest, groin or butt is bare"),
-          ("SLA_ArmorHalfNakedBikini", "covers the chest, not the belly and the butt"),
-          ("SLA_ArmorLewdLeotard", "a leotard: covers chest, belly and groin, not the butt and the thighs"),
-          ("SLA_KillerHeels", "shoes with high heels"),
-          ("SLA_ThongT", "a separate thong"),
-          ("SLA_Brabikini", "a separate bra")),
-    TNG: (("TNG_Revealing", "the groin is bare, or open from below under a skirt, on women and men"),
-          ("TNG_RevealingOnlyWomen", "the same on women, but not on men"),
-          ("TNG_RevealingOnlyMen", "the same on men, but not on women"),
-          ("TNG_Covering", "a separate piece that covers the groin under such an outfit")),
-    SOS: (("SOS_Revealing", "the groin is bare"),),
-    CAEKD: (("ExposedNipples", "the chest is bare"),
-            ("ExposedNavel", "the belly is bare"),
-            ("ExposedWaist", "the waist is bare all around"),
-            ("ExposedGenitals", "the groin is bare"),
-            ("CoveredNipples", "a separate piece that covers the chest"),
-            ("CoveredNavel", "a separate piece that covers the belly"),
-            ("CoveredWaist", "a separate piece that covers the waist"),
-            ("CoveredGenitals", "a separate piece that covers the groin")),
-    ORF: (("ORF_Revealing", "chest, groin or butt is bare"),
-          ("ORF_NearlyNaked", "chest and groin are bare, or butt, belly and thighs"),
-          ("ORF_Cleavage", "covers the chest, but not between the breasts"),
-          ("ORF_ShortSkirt", "a skirt that leaves the thighs bare")),
+    AND: (("AND_EffectivelyNaked", N_("chest, groin and butt are bare")),
+          ("AND_ArmorTop", N_("covers the chest")),
+          ("AND_Bra", N_("covers the chest, not the belly and the back")),
+          ("AND_ArmorTop_NoCover", N_("the chest is bare")),
+          ("AND_Bra_NoCover", N_("a bra that leaves the chest bare")),
+          ("AND_ArmorBottom", N_("covers groin and butt")),
+          ("AND_Underwear", N_("covers groin and butt, not the thighs and the belly")),
+          ("AND_Thong", N_("covers the groin, not the butt")),
+          ("AND_ArmorBottom_NoCover", N_("the groin is bare")),
+          ("AND_AssCurtain", N_("the groin is bare, the butt is not"))),
+    SLA: (("EroticArmor", N_("chest and groin are bare")),
+          ("SLA_ArmorHalfNaked", N_("chest, groin or butt is bare")),
+          ("SLA_ArmorHalfNakedBikini", N_("covers the chest, not the belly and the butt")),
+          ("SLA_ArmorLewdLeotard", N_("a leotard: covers chest, belly and groin, not the butt and the thighs")),
+          ("SLA_KillerHeels", N_("shoes with high heels")),
+          ("SLA_ThongT", N_("a separate thong")),
+          ("SLA_Brabikini", N_("a separate bra"))),
+    TNG: (("TNG_Revealing", N_("the groin is bare, or open from below under a skirt, on women and men")),
+          ("TNG_RevealingOnlyWomen", N_("the same on women, but not on men")),
+          ("TNG_RevealingOnlyMen", N_("the same on men, but not on women")),
+          ("TNG_Covering", N_("a separate piece that covers the groin under such an outfit"))),
+    SOS: (("SOS_Revealing", N_("the groin is bare")),),
+    CAEKD: (("ExposedNipples", N_("the chest is bare")),
+            ("ExposedNavel", N_("the belly is bare")),
+            ("ExposedWaist", N_("the waist is bare all around")),
+            ("ExposedGenitals", N_("the groin is bare")),
+            ("CoveredNipples", N_("a separate piece that covers the chest")),
+            ("CoveredNavel", N_("a separate piece that covers the belly")),
+            ("CoveredWaist", N_("a separate piece that covers the waist")),
+            ("CoveredGenitals", N_("a separate piece that covers the groin"))),
+    ORF: (("ORF_Revealing", N_("chest, groin or butt is bare")),
+          ("ORF_NearlyNaked", N_("chest and groin are bare, or butt, belly and thighs")),
+          ("ORF_Cleavage", N_("covers the chest, but not between the breasts")),
+          ("ORF_ShortSkirt", N_("a skirt that leaves the thighs bare"))),
 }
 # CAEKD's word for a region. Its men's keywords (ExposedNavelM) are not measured, only given by hand.
 EXPOSURE = {"chest": "Nipples", "belly": "Navel", "waist": "Waist", "groin": "Genitals"}
@@ -119,9 +124,9 @@ NARROW = 0.1        # a thong covers less of the butt than this; small panties c
 CUPS = 0.75         # a bra covers this much of the breasts; a strap across them does not
 CACHE_VERSION, CACHE_SIZE = 5, 40000
 # What an outfit does with the groin (coverage.groin), in words.
-GROIN = {"bare": "bare", "covered": "covered", "skirt": "covered, but open from below",
-         "tight": "covered, but open from below; male genitals would stick out in front",
-         "lined": "covered, also under the skirt"}
+GROIN = {"bare": N_("bare"), "covered": N_("covered"), "skirt": N_("covered, but open from below"),
+         "tight": N_("covered, but open from below; male genitals would stick out in front"),
+         "lined": N_("covered, also under the skirt")}
 SKIRTS = ("skirt", "tight", "lined")
 
 
@@ -415,7 +420,8 @@ def scan(inputs: list[Path]) -> Scan:
     if files.kid_version and files.kid_unread:
         found.problems.append(_unread(files))
     if not records.armors:
-        found.problems.append("no plugin with armor in the load order: pick an MO2 profile or the game's Data folder")
+        found.problems.append(_lazy(
+            "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"))
         return found
 
     log.info("Reading KID files...")
@@ -424,7 +430,7 @@ def scan(inputs: list[Path]) -> Scan:
         try:
             lines += kid.read_lines(files.kid[name][0], records)
         except OSError as error:
-            found.problems.append(f"cannot read KID file {name}: {error}")
+            found.problems.append(_lazy("cannot read KID file %(name)s: %(error)s", name=name, error=error))
     distribution = kid.Distribution(records, lines, lambda keyword: bool(_family(keyword)) or keyword in CLOTHES)
     clothes = set().union(*(distribution.holders.get(keyword, ()) for keyword in CLOTHES))
     told = tng.read(files) if found.has(TNG) else tng.Told()
@@ -440,7 +446,7 @@ def scan(inputs: list[Path]) -> Scan:
         outfit = Outfit(armor, files.plugins.get(armor.key[1], (None, ""))[1], meshes, _meshes(a.male for a in addons),
                         clothes=index in clothes)
         if MINOR.search(f"{armor.name}|{armor.editor_id}"):
-            outfit.minor, outfit.note = True, "named for a child or teenager, never tagged"
+            outfit.minor, outfit.note = True, _lazy("named for a child or teenager, never tagged")
         for key in armor.keywords:
             keyword = records.keywords.get(key, "")
             if _family(keyword) and _counts(keyword, key):
@@ -505,13 +511,21 @@ def scan(inputs: list[Path]) -> Scan:
 
 def _unread(files: Files) -> str:
     """KID files in the place the installed KID does not look at: nobody gets their keywords."""
-    names = ", ".join(files.kid_unread[:5]) + (f" and {len(files.kid_unread) - 5} more" if len(files.kid_unread) > 5 else "")
-    version = ".".join(map(str, files.kid_version))
-    here, there = (f"Data/{KID_FOLDER}", "the Data folder itself") if files.kid_folder else ("the Data folder itself", f"Data/{KID_FOLDER}")
-    return (f"KID {version} only reads files in {here}, and {engine._plural(len(files.kid_unread), 'KID file')} of other mods "
-            f"{'is' if len(files.kid_unread) == 1 else 'are'} in {there}, so their keywords are missing: {names}. "
-            + ("Update those mods, or let powerofthree's Config Updater move the files" if files.kid_folder else
-               "Update KID to version 5 or later") + ", then run slsbPatcher again")
+    count = len(files.kid_unread)
+    names = ", ".join(files.kid_unread[:5])
+    if count > 5:
+        names = _lazy("%(names)s and %(count)d more", names=names, count=count - 5)
+    folder, data = f"Data/{KID_FOLDER}", _lazy("the Data folder itself")
+    here, there = (folder, data) if files.kid_folder else (data, folder)
+    advice = (_lazy("Update those mods, or let powerofthree's Config Updater move the files") if files.kid_folder
+              else _lazy("Update KID to version 5 or later"))
+    return _lazy_n(
+        "KID %(version)s only reads files in %(here)s, and %(count)d KID file of other mods is in %(there)s, "
+        "so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again",
+        "KID %(version)s only reads files in %(here)s, and %(count)d KID files of other mods are in %(there)s, "
+        "so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again",
+        count, version=".".join(map(str, files.kid_version)), here=here, there=there, count=count, names=names,
+        advice=advice)
 
 
 def _counts(keyword: str, record: plugins.FormKey | None) -> bool:
@@ -585,12 +599,12 @@ def _save_cache(body: str, meshes: dict) -> None:
 def _body(found: Scan, files: Files) -> coverage.Body | None:
     source = files.mesh(BODY)
     if not source:
-        found.problems.append(f"no female body found ({BODY}): nothing can be measured")
+        found.problems.append(_lazy("no female body found (%(body)s): nothing can be measured", body=BODY))
         return None
     try:
         body = coverage.Body(_read(source[0], BODY))
     except (OSError, NifError) as error:
-        found.problems.append(f"the female body of {source[1]} cannot be used: {error}")
+        found.problems.append(_lazy("the female body of %(mod)s cannot be used: %(error)s", mod=source[1], error=error))
         return None
     found.body = source[1]
     return body
@@ -613,7 +627,7 @@ class _Meter:
         """How much of a woman each outfit covers."""
         def lost(wearing):
             for outfit in wearing:
-                outfit.note = "its mesh is not in the load order"
+                outfit.note = _lazy("its mesh is not in the load order")
 
         self._run("", [(o, o.meshes) for o in outfits], _measure_one, _apply, lost)
 
@@ -703,6 +717,9 @@ def _measure_heel(_body, meshes: list[bytes]) -> float:
     return max(Nif(mesh).heel() for mesh in meshes)
 
 
+_ODD = "cannot be measured, "  # how _try's own reason starts, also when it comes back from the cache
+
+
 def _try(work, body: coverage.Body, sources: list[tuple[Path | bsa.Archive, str]]) -> list | float | str:
     """What `work` finds, or why it cannot. Goes into the cache."""
     try:
@@ -710,13 +727,20 @@ def _try(work, body: coverage.Body, sources: list[tuple[Path | bsa.Archive, str]
     except (OSError, NifError) as error:
         return str(error)
     except Exception as error:  # one odd mesh must not end the whole scan
-        return f"cannot be measured, {type(error).__name__}: {error}"
+        return f"{_ODD}{type(error).__name__}: {error}"
+
+
+def _note(result: str) -> str:
+    """Why a mesh was not measured, as _try said it. The cache holds plain English."""
+    if result.startswith(_ODD):
+        return _lazy("cannot be measured, %(error)s", error=result[len(_ODD):])
+    return result  # the words of the file or mesh reader
 
 
 def _apply(outfits: list[Outfit], result: list | str) -> None:
     for outfit in outfits:
         if isinstance(result, str):
-            outfit.note = result
+            outfit.note = _note(result)
         else:
             outfit.measured = Measured(dict(zip(coverage.REGIONS, result[0])), dict(zip(coverage.REGIONS, result[1])),
                                        result[2])
@@ -725,7 +749,7 @@ def _apply(outfits: list[Outfit], result: list | str) -> None:
 def picture(outfit: Outfit, found: Scan) -> preview.Picture | str:
     """The outfit for the Preview tab, or why there is nothing to show."""
     if outfit.note:
-        return _fmt("No preview: %(note)s.", note=note_word(outfit.note, _fmt))
+        return _fmt("No preview: %(note)s.", note=outfit.note)
     if not found.figure or not found.files:
         return _("No preview: no female body was found to put it on.")
     sources = found.files.sources(outfit.meshes)
@@ -781,147 +805,9 @@ def _say(message: str, tr, **values) -> str:
     return tr(message, **values)
 
 
-def region_word(region: str, tr=None) -> str:
-    """A region's name as the window shows it; reports keep the English key."""
-    if tr is None:
-        return region
-    words = {
-        "chest": _("chest"),
-        "cleavage": _("cleavage"),
-        "breasts": _("breasts"),
-        "belly": _("belly"),
-        "waist": _("waist"),
-        "back": _("back"),
-        "groin": _("groin"),
-        "butt": _("butt"),
-        "thighs": _("thighs"),
-    }
-    return words.get(region, region)
-
-
-def keyword_when(when: str, tr=None) -> str:
-    """What a measured keyword means, for the window; the table itself stays English."""
-    if tr is None:
-        return when
-    words = {
-        "chest, groin and butt are bare": _("chest, groin and butt are bare"),
-        "covers the chest": _("covers the chest"),
-        "covers the chest, not the belly and the back": _("covers the chest, not the belly and the back"),
-        "the chest is bare": _("the chest is bare"),
-        "a bra that leaves the chest bare": _("a bra that leaves the chest bare"),
-        "covers groin and butt": _("covers groin and butt"),
-        "covers groin and butt, not the thighs and the belly": _("covers groin and butt, not the thighs and the belly"),
-        "covers the groin, not the butt": _("covers the groin, not the butt"),
-        "the groin is bare": _("the groin is bare"),
-        "the groin is bare, the butt is not": _("the groin is bare, the butt is not"),
-        "chest and groin are bare": _("chest and groin are bare"),
-        "chest, groin or butt is bare": _("chest, groin or butt is bare"),
-        "covers the chest, not the belly and the butt": _("covers the chest, not the belly and the butt"),
-        "a leotard: covers chest, belly and groin, not the butt and the thighs":
-            _("a leotard: covers chest, belly and groin, not the butt and the thighs"),
-        "shoes with high heels": _("shoes with high heels"),
-        "a separate thong": _("a separate thong"),
-        "a separate bra": _("a separate bra"),
-        "the groin is bare, or open from below under a skirt, on women and men":
-            _("the groin is bare, or open from below under a skirt, on women and men"),
-        "the same on women, but not on men": _("the same on women, but not on men"),
-        "the same on men, but not on women": _("the same on men, but not on women"),
-        "a separate piece that covers the groin under such an outfit":
-            _("a separate piece that covers the groin under such an outfit"),
-        "the belly is bare": _("the belly is bare"),
-        "the waist is bare all around": _("the waist is bare all around"),
-        "a separate piece that covers the chest": _("a separate piece that covers the chest"),
-        "a separate piece that covers the belly": _("a separate piece that covers the belly"),
-        "a separate piece that covers the waist": _("a separate piece that covers the waist"),
-        "a separate piece that covers the groin": _("a separate piece that covers the groin"),
-        "chest and groin are bare, or butt, belly and thighs":
-            _("chest and groin are bare, or butt, belly and thighs"),
-        "covers the chest, but not between the breasts": _("covers the chest, but not between the breasts"),
-        "a skirt that leaves the thighs bare": _("a skirt that leaves the thighs bare"),
-    }
-    return words.get(when, when)
-
-
-def note_word(note: str, tr=None) -> str:
-    """A fixed reason an outfit was not measured, as the window shows it."""
-    if tr is None:
-        return note
-    if note.startswith("cannot be measured, "):
-        return _fmt("cannot be measured, %(error)s", error=note[len("cannot be measured, "):])
-    words = {
-        "named for a child or teenager, never tagged": _("named for a child or teenager, never tagged"),
-        "its mesh is not in the load order": _("its mesh is not in the load order"),
-    }
-    return words.get(note, note)
-
-
-def _kid_unread_word(problem: str, tr) -> str:
-    """The long KID-file-location warning, in the window."""
-    match = re.match(
-        r"^KID (?P<version>[^ ]+) only reads files in (?P<here>.+?), and (?P<count>\d+) KID files? "
-        r"of other mods (?:is|are) in (?P<there>.+?), so their keywords are missing: (?P<names>.+)\. "
-        r"(?P<advice>Update those mods, or let powerofthree's Config Updater move the files|"
-        r"Update KID to version 5 or later), then run slsbPatcher again$", problem)
-    if not match:
-        return problem
-    folders = {"the Data folder itself": _("the Data folder itself")}
-    advice = {
-        "Update those mods, or let powerofthree's Config Updater move the files":
-            _("Update those mods, or let powerofthree's Config Updater move the files"),
-        "Update KID to version 5 or later": _("Update KID to version 5 or later"),
-    }
-    names = match["names"]
-    more = re.match(r"^(?P<names>.+?) and (?P<count>\d+) more$", names)
-    if more:
-        names = _fmt("%(names)s and %(count)s more", names=more["names"], count=more["count"])
-    return _fmt("KID %(version)s only reads files in %(here)s, and %(count)s KID file(s) of other mods are in "
-                "%(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again",
-                version=match["version"], here=folders.get(match["here"], match["here"]), count=match["count"],
-                there=folders.get(match["there"], match["there"]), names=names,
-                advice=advice.get(match["advice"], match["advice"]))
-
-
-def problem_word(problem: str, tr=None) -> str:
-    """A scan or run problem as the window shows it; the report keeps the English text."""
-    if tr is None:
-        return problem
-    fixed = {
-        "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder":
-            _("no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"),
-        "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing":
-            _("Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"),
-    }
-    if problem in fixed:
-        return fixed[problem]
-    if problem.startswith("KID ") and problem.endswith(", then run slsbPatcher again"):
-        return _kid_unread_word(problem, tr)
-    marker = "cannot read KID file "
-    if problem.startswith(marker):
-        name, _sep, error = problem[len(marker):].partition(": ")
-        return _fmt("cannot read KID file %(name)s: %(error)s", name=name, error=error)
-    if problem.startswith("no female body found (") and problem.endswith("): nothing can be measured"):
-        body = problem[len("no female body found ("):-len("): nothing can be measured")]
-        return _fmt("no female body found (%(body)s): nothing can be measured", body=body)
-    marker = " cannot be used: "
-    if problem.startswith("the female body of ") and marker in problem:
-        mod, _sep, error = problem[len("the female body of "):].partition(marker)
-        return _fmt("the female body of %(mod)s cannot be used: %(error)s", mod=mod, error=error)
-    suffix = ": KID cannot read that plugin name, and the item has no EditorID to use instead"
-    if problem.endswith(suffix):
-        return _fmt("%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead",
-                    item=problem[:-len(suffix)])
-    suffix = " is in the load order: there are no keywords to give"
-    if problem.startswith("none of ") and problem.endswith(suffix):
-        return _fmt("none of %(families)s is in the load order: there are no keywords to give",
-                    families=problem[len("none of "):-len(suffix)])
-    for note in ("named for a child or teenager, never tagged", "its mesh is not in the load order"):
-        if problem.endswith(": " + note):
-            return _fmt("%(item)s: %(note)s", item=problem[:-len(": " + note)], note=note_word(note, tr))
-    marker = ": cannot be measured, "
-    if marker in problem:
-        item, _sep, error = problem.partition(marker)
-        return _fmt("%(item)s: %(note)s", item=item, note=_fmt("cannot be measured, %(error)s", error=error))
-    return problem
+def _word(text: str, tr) -> str:
+    """A table entry, a note or a region: as it is for reports, translated for the window."""
+    return text if tr is None else i18n.shown(text)
 
 
 def shows(outfit: Outfit, tr=None) -> str:
@@ -929,7 +815,7 @@ def shows(outfit: Outfit, tr=None) -> str:
     if outfit.heel:
         return _say("heels, %(height)g high", tr, height=outfit.heel)
     if not outfit.measured or outfit.note:
-        return note_word(outfit.note, tr) or _say("not measured", tr)
+        return _word(outfit.note, tr) or _say("not measured", tr)
     if outfit.loose:
         covers = [region for region in ("chest", "belly", "waist", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
         return _say("a separate piece", tr) + (_say(", covers %(regions)s", tr, regions=_and(covers, tr)) if covers else "")
@@ -941,8 +827,10 @@ def shows(outfit: Outfit, tr=None) -> str:
             _say("; open from below", tr) + ("" if women and men else _say(" on women", tr) if women else _say(" on men", tr))
             if women or men else "")
     return _say("all bare", tr) if len(bare) == 3 else _say("%(regions)s bare", tr, regions=_and(bare, tr))
+
+
 def _and(words: list[str], tr=None) -> str:
-    words = [region_word(word, tr) for word in words if word]
+    words = [_word(word, tr) for word in words if word]
     if not words:
         return ""
     if len(words) == 1:
@@ -953,14 +841,11 @@ def _and(words: list[str], tr=None) -> str:
 def groin_words(outfit: Outfit, tr=None) -> str:
     """What the outfit does with the groin where the shares do not tell, in one or two sentences."""
     women, men = outfit.women if outfit.women in ("skirt", "tight") else "", outfit.men
-    states = {"bare": _say("bare", tr), "covered": _say("covered", tr),
-              "skirt": _say("covered, but open from below", tr),
-              "tight": _say("covered, but open from below; male genitals would stick out in front", tr)}
     if women and women == men:
-        return _say("On women and men the groin is %(state)s.", tr, state=states[men])
-    people = (("woman", _say("woman", tr), women), ("man", _say("man", tr), men))
-    return " ".join(_say("On a %(who)s the groin is %(state)s.", tr, who=who, state=states[what])
-                     for _key, who, what in people if what)
+        return _say("On women and men the groin is %(state)s.", tr, state=_word(GROIN[men], tr))
+    people = ((_say("woman", tr), women), (_say("man", tr), men))
+    return " ".join(_say("On a %(who)s the groin is %(state)s.", tr, who=who, state=_word(GROIN[what], tr))
+                    for who, what in people if what)
 
 
 def and_keywords(outfit: Outfit) -> list[str]:
@@ -1148,8 +1033,8 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         named = {name for keywords in options.by_hand.values() for name, on in keywords.items() if on}
         outcome.not_there = sorted(set(options.by_hand) - {outfit.key for outfit in items}) + sorted(
             name for name in named if name.lower() not in found.keywords)
-        outcome.problems += [f"{outfit.name} ({outfit.armor.form_id}): {outfit.note}" for outfit in items
-                             if outfit.minor and outfit.key in options.by_hand]
+        outcome.problems += [_lazy("%(item)s: %(note)s", item=f"{outfit.name} ({outfit.armor.form_id})", note=outfit.note)
+                             for outfit in items if outfit.minor and outfit.key in options.by_hand]
     for outfit in items:
         keywords = decide(outfit, found, options)
         if not keywords:
@@ -1157,15 +1042,17 @@ def execute(options: Options, found: Scan | None = None) -> Outcome:
         if outfit.key in skip_outfits or outfit.armor.key[1] in skip_plugins:
             outcome.left_alone.append(outfit)
         elif not _filter(outfit):
-            outcome.problems.append(f"{outfit.name} ({outfit.armor.plugin}): KID cannot read that plugin name, and the "
-                                    "item has no EditorID to use instead")
+            outcome.problems.append(_lazy(
+                "%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead",
+                item=f"{outfit.name} ({outfit.armor.plugin})"))
         else:
             outcome.decisions.append(Decision(outfit, keywords))
     if outcome.decisions and not found.kid_installed:
-        outcome.problems.append("Keyword Item Distributor (KID) is not in the load order: without it the file does nothing")
+        outcome.problems.append(_lazy(
+            "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"))
     if not found.homes and found.outfits:
-        outcome.problems.append(f"none of {', '.join(FAMILIES[:-1])} and {FAMILIES[-1]} is in the load order: "
-                                "there are no keywords to give")
+        outcome.problems.append(_lazy("none of %(families)s is in the load order: there are no keywords to give",
+                                      families=f"{', '.join(FAMILIES[:-1])} and {FAMILIES[-1]}"))
 
     files = {found.kid_path: kid_file(outcome.decisions, found).encode("utf-8")} if outcome.decisions else {}
     if not options.dry_run and (files or engine.read_manifest(options.out).get(engine.SECTIONS[1])):

@@ -17,9 +17,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .i18n import N_
 from .nif import Nif, NifError, Shape
 
-REGIONS = ("chest", "cleavage", "breasts", "belly", "waist", "back", "groin", "butt", "thighs")
+# The names are also what reports print and, translated, what the window shows.
+REGIONS = (N_("chest"), N_("cleavage"), N_("breasts"), N_("belly"), N_("waist"), N_("back"), N_("groin"),
+           N_("butt"), N_("thighs"))
 POINTS = 40         # per region
 REACH = 25.0        # how far from the skin cloth still counts (a skirt), in game units
 SKIN_NEAR = 3.0     # an outfit's own skin this close to a point of the body is that point's skin

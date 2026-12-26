@@ -511,41 +511,55 @@ With `--armor`, which writes [armor keywords](#armor-keywords) instead of patchi
 ## Language
 
 The window (both pages) and the command line follow the language of Windows; English is the fallback.
-To use another one, pick it in **Menu > Options → Interface → Language**, pass `--lang zh_CN`, or set
-`SLSBPATCHER_LANG=zh_CN`. A new language takes effect the next time slsbPatcher starts.
+To use another one, pick it in **Menu > Options > Interface > Language**, pass `--lang zh_CN`, or set
+`SLSBPATCHER_LANG=zh_CN`. A new language takes effect the next time slsbPatcher starts, and
+**Same as Windows** in that list goes back to following Windows.
 
 ```
 py -m slsbpatcher --lang zh_CN            # the window
 slsbPatcher-cli.exe --lang zh_CN ...      # the command line
 ```
 
+Reports and `slsbPatcher.log` stay English in every language, and so do the words of an error in
+them: a bug report reads the same for everyone. The window shows the same error translated.
+
 ### Translating
 
-The text is in `slsbpatcher/language/<lang>/slsbpatcher.po`; there is no build
-step, so the file a translator edits is the file the program reads. `msgid` is the English
-sentence and stays as it is; only `msgstr` is translated. `%(name)s` marks a value that is
-filled in later — keep every placeholder, and feel free to reorder them to suit the language.
+To translate slsbPatcher into your language, take the template `slsbpatcher.pot` from the
+translators' download `slsbPatcher-<version>-translation-template.zip` (its `README.txt` has these
+steps), or from `slsbpatcher/language/` in the source. Copy it to
+`language/<lang>/slsbpatcher.po` beside `slsbPatcher.exe`, where `<lang>` is the code Windows uses
+for the language (`de`, `fr`, `pt_BR`, `zh_TW`), and translate it in Poedit or a text editor that
+saves UTF-8. There is no build step: the file a translator edits is the file the program reads.
+
+`msgid` is the English sentence and stays as it is; only `msgstr` is translated. `%(name)s` marks a
+value that is filled in later: keep every placeholder, and feel free to reorder them to suit the
+language. The header's `Plural-Forms` says how many `msgstr[N]` an entry with `msgid_plural` has
+(Chinese declares `nplurals=1`, so one `msgstr[0]` covers every count). An empty `msgstr` shows the
+English text.
+
+In the source, a shipped translation is `slsbpatcher/language/<lang>/slsbpatcher.po`:
 
 ```
 py scripts/i18n.py extract   # refresh slsbpatcher/language/slsbpatcher.pot from the source
+py scripts/i18n.py update    # bring every .po in line with it: new texts appear with an empty msgstr
 py scripts/i18n.py check     # fail on a missing entry, a fuzzy line, a changed placeholder...
 py scripts/i18n.py stats     # how much of each language is done
 ```
 
-A release build runs `check` as a warning: a new English text can ship before its translation
-is written.
+A build runs `extract` and `update` itself and `check` as a warning: a new English text can ship
+before its translation is written, and shows in English until then. `update` keeps the translation
+of a text that left the source at the end of the file, as a `#~` comment, for when the English was
+only reworded.
 
-A translation is rejected when a placeholder is missing or renamed, when a line is more than
+`check` rejects a translation when a placeholder is missing or renamed, when a line is more than
 the console can show in a non-Unicode Windows code page, or when it is marked `#, fuzzy`
 (that mark means the English changed and the text above it is stale).
-
-Chinese needs no plural handling: its `.po` declares `nplurals=1`, so one `msgstr[0]`
-covers every count.
 
 ### Changing a few lines without a new build
 
 A `.po` file of your own overrides single lines of the built-in translation; the rest stays
-as shipped. Put it in either place — the later one wins:
+as shipped. Put it in either place; the later one wins:
 
 ```
 <folder of slsbPatcher.exe>/language/zh_CN/slsbpatcher.po
@@ -555,8 +569,8 @@ as shipped. Put it in either place — the later one wins:
 A file holding one entry changes one line:
 
 ```po
-msgid "  Patching is off."
-msgstr "  未进行打补丁。"
+msgid "Open log file"
+msgstr "打开日志"
 ```
 
 This is safe to take from anyone: a `.po` cannot run code or read files. The worst it can
@@ -575,8 +589,10 @@ py -m slsbpatcher --help            # the command line
 ```
 
 `py scripts/build.py` also builds `slsbPatcher.exe` and `slsbPatcher-cli.exe` with PyInstaller (from a
-`.venv` in the repo) and packs `Release/slsbPatcher-<version>.zip`. The icon is drawn by
-`scripts/icon.py`, which needs Pillow; its result is in the repo, so a build does not run it.
+`.venv` in the repo) and packs `Release/slsbPatcher-<version>.zip`, and beside it the translators'
+`slsbPatcher-<version>-translation-template.zip` (`py scripts/build.py --template` makes only that one).
+The icon is drawn by `scripts/icon.py`, which needs Pillow; its result is in the repo, so a build does
+not run it.
 
 ## Credits and license
 

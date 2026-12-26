@@ -2,6 +2,7 @@
 
     py scripts/build.py            everything
     py scripts/build.py --no-exe   only Scene Builder's CLI and the tests (enough for `py -m slsbpatcher`)
+    py scripts/build.py --template only the translators' download, Release/slsbPatcher-<version>-translation-template.zip
 
 Needs Rust 1.95+ (rustup) for the CLI, numpy and lz4 for the tests, and the repo's .venv with
 PyInstaller for the exe:
@@ -44,11 +45,29 @@ def build_cli() -> Path:
     return target
 
 
-def check_translations() -> None:
-    """Warn when the translations do not match the source; a new text may ship untranslated."""
-    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "i18n.py"), "check"], cwd=ROOT)
-    if result.returncode:
+def refresh_translations() -> None:
+    """Bring the template and every .po in line with the source, then say what is not translated.
+
+    A new or reworded English text never stops a build: it ships in English until someone
+    translates it. Only a call the extractor cannot read does, since that text would be lost.
+    """
+    script = [sys.executable, str(ROOT / "scripts" / "i18n.py")]
+    subprocess.run([*script, "extract"], cwd=ROOT, check=True)
+    subprocess.run([*script, "update"], cwd=ROOT, check=True)
+    if subprocess.run([*script, "check"], cwd=ROOT).returncode:
         print("warning: translations are not up to date; the build continues", file=sys.stderr)
+
+
+def template_zip(release: Path | None = None) -> Path:
+    """What a translator downloads: the template and how to use it."""
+    language = ROOT / "slsbpatcher" / "language"
+    release = release or ROOT / "Release"
+    release.mkdir(exist_ok=True)
+    archive = release / f"slsbPatcher-{__version__}-translation-template.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.write(language / "slsbpatcher.pot", "slsbpatcher.pot")
+        zf.write(language / "TRANSLATING.txt", "README.txt")
+    return archive
 
 
 def run_tests() -> None:
@@ -110,25 +129,30 @@ def package(exes: list[Path], cli: Path) -> Path:
                     zf.write(path, f"licenses/{name}/{path.relative_to(folder).as_posix()}")
         zf.writestr("licenses/SexLab-Scene-Builder-COMMIT.txt",
                     f"scene_builder_cli.exe was built from {url} at {commit}\n")
-        # A .po beside the exe overrides the built-in translation line by line (language/ at
-        # the top of the zip is read by slsbpatcher/i18n.py, after the copy inside the exe).
-        for po in sorted((ROOT / "slsbpatcher" / "language").glob("*/*.po")):
-            zf.write(po, "language/" + po.relative_to(ROOT / "slsbpatcher" / "language").as_posix())
+        # The translations are inside the exes. A language/ folder beside them is the user's:
+        # a .po there overrides single lines, so the zip must not put a second copy in it.
     return archive
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-exe", action="store_true", help="skip slsbPatcher.exe and the zip")
+    parser.add_argument("--template", action="store_true",
+                        help="only refresh the translations and pack the translators' template")
     args = parser.parse_args()
+    if args.template:
+        refresh_translations()
+        print(f"built {template_zip()}")
+        return
     cli = build_cli()
-    check_translations()
+    refresh_translations()
     run_tests()
     if args.no_exe:
         print(f"built {cli}")
         return
     archive = package(build_exes(), cli)
     print(f"built {archive}")
+    print(f"built {template_zip()}")
 
 
 if __name__ == "__main__":
