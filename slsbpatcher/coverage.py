@@ -5,7 +5,7 @@ do not. A region is as covered as the share of its rays that were stopped. Every
 skeleton's rest pose, so cloth that hangs, swings or is moved by physics counts as it is modelled.
 
 The groin is also looked at from below, on women and men (`groin`). It is all that is measured of
-what men wear.
+what men wear. A skirt is followed down the thighs (`skirt`), to tell a short one from a long one.
 
 Not seen: holes and lace that only exist in a texture. Cloth a shader makes see-through counts as
 no cover.
@@ -31,6 +31,11 @@ CHUNK = 1500        # triangles tested at once
 GENITAL_SLOT = 52
 HANGS = 0.05        # below the crotch a skirt stops more of the rays than this, however open it is; a leotard none
 ROOM = (0.2, 0.02)  # how much may stick out in front of a skirt, hanging a little forward and straight down
+DEPTH = 32          # how far below the crotch a skirt is followed, unit by unit: about down to the knees
+INSIDE = 1.5        # between the legs the rays start this far behind the front of the thighs, and before their back
+NEAR = 3.0          # cloth closer to the crotch than this is worn on it, like panties
+START = 2           # a skirt starts no lower below the crotch than this
+BELOW_HEM = 5       # the thighs are looked at down to this far below a skirt's hem
 
 
 def _normals(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -50,12 +55,13 @@ class Rays:
     directions: np.ndarray
     low: np.ndarray   # the box all of them stay in
     high: np.ndarray
+    reach: float = REACH
 
 
-def _rays(origins: np.ndarray, directions: np.ndarray) -> Rays:
+def _rays(origins: np.ndarray, directions: np.ndarray, reach: float = REACH) -> Rays:
     start, way = origins.astype(np.float32), directions.astype(np.float32)
-    end = start + REACH * way
-    return Rays(start, way, np.minimum(start, end).min(axis=0), np.maximum(start, end).max(axis=0))
+    end = start + reach * way
+    return Rays(start, way, np.minimum(start, end).min(axis=0), np.maximum(start, end).max(axis=0), reach)
 
 
 def _cast(points: np.ndarray, *ways: tuple) -> Rays:
@@ -130,11 +136,15 @@ class Body:
             raise NifError("the body mesh holds no skinned shape")
         body = self.shape = max(shapes, key=lambda s: len(s.positions))
         self.tips = _tips(body.positions)
-        self.rays = {name: self._rays(name, points, body.positions, _normals(body.positions, body.triangles))
+        normals = _normals(body.positions, body.triangles)
+        self.rays = {name: self._rays(name, points, body.positions, normals)
                      for name, points in _regions(body, shapes, self.tips).items()}
-        crotch = _crotch(body.positions, _normals(body.positions, body.triangles))
+        crotch = _crotch(body.positions, normals)
         self.below = _from_below(_between_thighs(body.positions))
         self.crotch = _from_below(crotch)
+        self.tight = _rays(self.crotch.origins, self.crotch.directions, NEAR)
+        # Down the thighs, for skirts: rays[name] of the unit bands[name] below the crotch.
+        self.hem, self.bands = _down_the_thighs(body.positions, normals, float(np.median(crotch[:, 2])))
         # All around, a little lower: a skirt hangs there, a leotard does not.
         turn = np.linspace(0, 2 * np.pi, 16, endpoint=False)
         self.around = _cast(np.array([(0, 0, np.median(crotch[:, 2]) - down) for down in (2, 3, 4)]),
@@ -155,6 +165,36 @@ class Body:
             origins.append(positions[points] - 0.3 * way)  # from just under the skin: tight cloth touches it
             directions.append(way)
         return _rays(np.concatenate(origins), np.concatenate(directions))
+
+
+def _down_the_thighs(p: np.ndarray, normals: np.ndarray, top: float) -> tuple[dict[str, Rays], dict[str, np.ndarray]]:
+    """Rays for every unit of height from the crotch down: between the legs, ahead and back from a
+    little inside the thighs, where only cloth that goes across from leg to leg is in the way, and
+    outwards from the front of the thighs."""
+    x, y, z = p.T
+    side = np.abs(x)
+    legs = (side > 1.5) & (side < 12)
+    skin = legs & (normals[:, 1] > 0.5) & (side > 3)
+    random = np.random.default_rng(1)  # the same points every time
+    points, of, between, bands = [], [], {"front": [], "back": []}, []
+    for band in range(DEPTH):
+        middle = top - band - 0.5
+        # A body with few vertices has none at some heights: then the nearest ones stand in.
+        near = next((close for wide in (0.5, 1, 2, 4) if (skin & (close := np.abs(z - middle) <= wide)).any()), None)
+        if near is None:
+            continue  # the mesh ends above this height
+        found = np.where(skin & near)[0]
+        found = np.sort(random.choice(found, min(12, len(found)), replace=False))
+        points.append(found)
+        of.append(np.full(len(found), band))
+        bands += [band] * 3
+        for name, ahead in (("front", y[legs & near].max() - INSIDE), ("back", y[legs & near].min() + INSIDE)):
+            between[name] += [(across, ahead, middle) for across in (-0.6, 0.0, 0.6)]
+    if not points:
+        raise NifError("the body mesh has no thighs where a female body has them")
+    rays = {"front": _cast(np.array(between["front"]), (0, 1, 0)), "back": _cast(np.array(between["back"]), (0, -1, 0)),
+            "legs": Body._rays("thighs", np.concatenate(points), p, normals)}
+    return rays, {"front": np.array(bands), "back": np.array(bands), "legs": np.tile(np.concatenate(of), 3)}
 
 
 def _tips(p: np.ndarray) -> list[np.ndarray]:
@@ -199,13 +239,14 @@ def _regions(body, shapes, tips) -> dict[str, np.ndarray]:
 
 
 def _stopped(rays: Rays, corner: np.ndarray, edge1: np.ndarray, edge2: np.ndarray) -> np.ndarray:
-    """Which rays hit one of the triangles (Moller-Trumbore), nearest `REACH`."""
+    """Which rays hit one of the triangles (Moller-Trumbore), within their reach."""
     hit = np.zeros(len(rays.origins), bool)
-    for at in range(0, len(corner), CHUNK):
+    step = min(CHUNK, max(50, CHUNK * POINTS * 3 // max(len(rays.origins), 1)))  # many rays: fewer triangles at once
+    for at in range(0, len(corner), step):
         left = np.where(~hit)[0]
         if not len(left):
             break
-        a, e1, e2 = corner[at:at + CHUNK], edge1[at:at + CHUNK], edge2[at:at + CHUNK]
+        a, e1, e2 = corner[at:at + step], edge1[at:at + step], edge2[at:at + step]
         way, start = rays.directions[left][:, None], rays.origins[left][:, None]
         h = _cross(way, e2[None])
         det = _dot(e1[None], h)
@@ -217,7 +258,7 @@ def _stopped(rays: Rays, corner: np.ndarray, edge1: np.ndarray, edge2: np.ndarra
         v = f * _dot(way, q)
         t = f * _dot(e2[None], q)
         # A hair over the edge still counts, so a ray cannot slip between two triangles.
-        hit[left] = (~flat & (u >= -.01) & (v >= -.01) & (u + v <= 1.01) & (t > .02) & (t < REACH)).any(axis=1)
+        hit[left] = (~flat & (u >= -.01) & (v >= -.01) & (u + v <= 1.01) & (t > .02) & (t < rays.reach)).any(axis=1)
     return hit
 
 
@@ -285,6 +326,37 @@ def groin(body: Body, meshes: list[bytes], man: bool) -> str:
     return "skirt"
 
 
+@dataclass
+class Skirt:
+    """What hangs around the legs below the crotch."""
+    length: int   # how many units below the crotch it ends; 0 if nothing hangs there
+    legs: int     # how many of the BELOW_HEM units of thigh under its hem show skin
+    lined: bool   # something is worn on the crotch under it
+
+
+def skirt(body: Body, meshes: list[bytes]) -> Skirt:
+    """How long a skirt is, and whether the legs show below it. A skirt goes across from leg to leg,
+    in front and behind, and hides the thighs as far as it reaches. Leggings and boots do not go
+    across, and a flap in front and one behind leave the thighs to see: neither is a skirt."""
+    seen = look(body, meshes, {**body.hem, "tight": body.tight})
+
+    def share(found: dict[str, np.ndarray], name: str) -> np.ndarray:
+        """Of the rays of every unit of height, how many were stopped. Not a number where the body
+        mesh has no legs, which is neither a skirt nor bare."""
+        count = np.bincount(body.bands[name], minlength=DEPTH)
+        return np.where(count, np.bincount(body.bands[name], found[name], DEPTH) / np.maximum(count, 1), np.nan)
+
+    bare = share(seen.hidden, "legs") < BARE_BELOW
+    around = (share(seen.cloth_hit, "front") >= BARE_BELOW) & (share(seen.cloth_hit, "back") >= BARE_BELOW) & ~bare
+    length = 0
+    if around[:START].any():
+        length = int(np.argmax(around[:START]))
+        while length < DEPTH and (around[length] or around[length + 1:length + 2].any()):  # a gap of one unit is none
+            length += 1
+    return Skirt(length, int(bare[length:length + BELOW_HEM].sum()) if length else 0,
+                 bool(seen.measured.cloth["tight"] >= BARE_BELOW))
+
+
 def look(body: Body, meshes: list[bytes], regions: dict[str, Rays] | None = None, taken: int = 0) -> Look:
     shapes = [shape for data in meshes for shape in Nif(data).shapes(body.rest, taken)]
     skin = [s for s in shapes if s.skin]
@@ -311,9 +383,11 @@ def _skin_at(points: np.ndarray, skin: np.ndarray) -> np.ndarray:
     """Which points have a skin vertex of the outfit close by. An outfit hides the body it is worn
     over, so where it draws no skin of its own nothing is bare, whatever the cloth looks like."""
     near = skin[((skin >= points.min(axis=0) - SKIN_NEAR) & (skin <= points.max(axis=0) + SKIN_NEAR)).all(axis=1)]
-    if not len(near):
-        return np.zeros(len(points), bool)
-    return (((points[:, None] - near[None]) ** 2).sum(axis=-1) < SKIN_NEAR ** 2).any(axis=1)
+    out = np.zeros(len(points), bool)
+    for at in range(0, len(points) if len(near) else 0, POINTS * 3):  # a region's worth at once
+        some = points[at:at + POINTS * 3]
+        out[at:at + POINTS * 3] = (((some[:, None] - near[None]) ** 2).sum(axis=-1) < SKIN_NEAR ** 2).any(axis=1)
+    return out
 
 
 MENS_RAYS, MENS_BELOW = _mens_rays(), _from_below(_mens_hole())

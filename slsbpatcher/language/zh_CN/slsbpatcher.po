@@ -35,17 +35,17 @@ msgstr " （默认：%(default)s）"
 msgid " (started from MO2)"
 msgstr " （从 MO2 启动）"
 
-#: slsbpatcher/armor.py:838
+#: slsbpatcher/armor.py:873
 #, python-format
 msgid " and "
 msgstr "和"
 
-#: slsbpatcher/armor.py:827
+#: slsbpatcher/armor.py:862
 #, python-format
 msgid " on men"
 msgstr "（男性）"
 
-#: slsbpatcher/armor.py:827
+#: slsbpatcher/armor.py:862
 #, python-format
 msgid " on women"
 msgstr "（女性）"
@@ -85,7 +85,7 @@ msgstr "%(head)s，并写入 mod“%(mod)s”。运行后请关闭 slsbPatcher�
 msgid "%(heading)s:"
 msgstr "%(heading)s："
 
-#: slsbpatcher/armorgui.py:484
+#: slsbpatcher/armorgui.py:489
 #, python-format
 msgid ""
 "%(id)s\n"
@@ -105,12 +105,12 @@ msgstr ""
 "设置：%(settings)s\n"
 "日志：%(log)s"
 
-#: slsbpatcher/armor.py:1036
+#: slsbpatcher/armor.py:1093
 #, python-format
 msgid "%(item)s: %(note)s"
 msgstr "%(item)s：%(note)s"
 
-#: slsbpatcher/armor.py:1045
+#: slsbpatcher/armor.py:1102
 #, python-format
 msgid "%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead"
 msgstr "%(item)s：KID 无法读取该插件名，且物品没有可用的 EditorID"
@@ -158,17 +158,17 @@ msgid "%(n)d file"
 msgid_plural "%(n)d files"
 msgstr[0] "%(n)d 个文件"
 
-#: slsbpatcher/armorgui.py:356
-#: slsbpatcher/armorgui.py:445
-#: slsbpatcher/armorgui.py:375
+#: slsbpatcher/armorgui.py:361
+#: slsbpatcher/armorgui.py:450
+#: slsbpatcher/armorgui.py:380
 #: slsbpatcher/armorgui.py:285
 #, python-format
 msgid "%(n)d item"
 msgid_plural "%(n)d items"
 msgstr[0] "%(n)d 个物品"
 
-#: slsbpatcher/armorgui.py:530
-#: slsbpatcher/armorgui.py:440
+#: slsbpatcher/armorgui.py:535
+#: slsbpatcher/armorgui.py:445
 #, python-format
 msgid "%(n)d keyword"
 msgid_plural "%(n)d keywords"
@@ -185,8 +185,8 @@ msgid "%(n)d pack"
 msgid_plural "%(n)d packs"
 msgstr[0] "%(n)d 个包"
 
-#: slsbpatcher/armorgui.py:363
-#: slsbpatcher/armorgui.py:382
+#: slsbpatcher/armorgui.py:368
+#: slsbpatcher/armorgui.py:387
 #: slsbpatcher/gui.py:109
 #, python-format
 msgid "%(n)d problem"
@@ -205,18 +205,18 @@ msgid "%(n)d scene"
 msgid_plural "%(n)d scenes"
 msgstr[0] "%(n)d 个场景"
 
-#: slsbpatcher/armorgui.py:662
+#: slsbpatcher/armorgui.py:667
 #, python-format
 msgid "%(n)d see-through part"
 msgid_plural "%(n)d see-through parts"
 msgstr[0] "%(n)d 个透视部件"
 
-#: slsbpatcher/armor.py:517
+#: slsbpatcher/armor.py:537
 #, python-format
 msgid "%(names)s and %(count)d more"
 msgstr "%(names)s，以及另外 %(count)d 个"
 
-#: slsbpatcher/armorgui.py:439
+#: slsbpatcher/armorgui.py:444
 #, python-format
 msgid "%(on)d of %(keywords)s given out"
 msgstr "已给出 %(on)d / %(keywords)s"
@@ -241,7 +241,7 @@ msgstr "%(out)s 不为空，且不是 slsbPatcher 输出；请换一个输出文
 msgid "%(out)s is not empty and is not an slsbPatcher output; pick another output folder, or an empty mod in MO2 (Executables, slsbPatcher, \"Create files in mod instead of overwrite\")"
 msgstr "%(out)s 不为空，且不是 slsbPatcher 输出；请换一个输出文件夹，或 MO2 中的一个空 mod（可执行文件、slsbPatcher、“创建文件到 mod 而非 overwrite”）"
 
-#: slsbpatcher/armorgui.py:661
+#: slsbpatcher/armorgui.py:666
 #, python-format
 msgid "%(parts)s not drawn."
 msgstr "%(parts)s未绘制。"
@@ -251,8 +251,8 @@ msgstr "%(parts)s未绘制。"
 msgid "%(path)s (MO2, profile %(profile)s)"
 msgstr "%(path)s（MO2，配置档案 %(profile)s）"
 
-#: slsbpatcher/armorgui.py:362
-#: slsbpatcher/armorgui.py:381
+#: slsbpatcher/armorgui.py:367
+#: slsbpatcher/armorgui.py:386
 #: slsbpatcher/gui.py:1123
 #: slsbpatcher/gui.py:1145
 #, python-format
@@ -279,7 +279,7 @@ msgstr ""
 "\n"
 "请在“菜单 > 选项”中更改输出文件夹。"
 
-#: slsbpatcher/armor.py:829
+#: slsbpatcher/armor.py:864
 #, python-format
 msgid "%(regions)s bare"
 msgstr "%(regions)s裸露"
@@ -289,7 +289,7 @@ msgstr "%(regions)s裸露"
 msgid "%(scenes)s, %(module)s"
 msgstr "%(scenes)s，%(module)s"
 
-#: slsbpatcher/armorgui.py:333
+#: slsbpatcher/armorgui.py:338
 #, python-format
 msgid "%(share).0f%% covered"
 msgstr "覆盖 %(share).0f%%"
@@ -321,7 +321,12 @@ msgstr "%(text)r 的写法不是 0x800~Plugin.esp=KEYWORD"
 msgid "%(what)s  (%(on)d of %(total)d ticked)"
 msgstr "%(what)s（已勾选 %(on)d / %(total)d）"
 
-#: slsbpatcher/armor.py:838
+#: slsbpatcher/armorgui.py:307
+#, python-format
+msgid "%(why)s; has %(keywords)s"
+msgstr "%(why)s；已有 %(keywords)s"
+
+#: slsbpatcher/armor.py:873
 #: slsbpatcher/gui.py:114
 #, python-format
 msgid ", "
@@ -332,7 +337,7 @@ msgstr "、"
 msgid ", %(animations)s left out"
 msgstr "，排除 %(animations)s"
 
-#: slsbpatcher/armorgui.py:359
+#: slsbpatcher/armorgui.py:364
 #, python-format
 msgid ", %(n)d left alone"
 msgstr "，%(n)d 个保持原样"
@@ -352,17 +357,17 @@ msgstr "，放置了 %(scenes)s"
 msgid ", and its project"
 msgstr "，及其工程"
 
-#: slsbpatcher/armor.py:821
+#: slsbpatcher/armor.py:855
 #, python-format
 msgid ", covers %(regions)s"
 msgstr "，遮盖%(regions)s"
 
-#: slsbpatcher/armor.py:826
+#: slsbpatcher/armor.py:861
 #, python-format
 msgid ", not %(regions)s"
 msgstr "，未遮盖%(regions)s"
 
-#: slsbpatcher/armorgui.py:360
+#: slsbpatcher/armorgui.py:365
 #, python-format
 msgid ". Tick or untick, then press Run."
 msgstr "。勾选或取消勾选，然后按“运行”。"
@@ -372,17 +377,22 @@ msgstr "。勾选或取消勾选，然后按“运行”。"
 msgid "; "
 msgstr "；"
 
+#: slsbpatcher/armor.py:857
+#, python-format
+msgid "; a short skirt"
+msgstr "；短裙"
+
 #: slsbpatcher/gui.py:771
 #, python-format
 msgid "; drops %(scenes)s not in the SLAL json"
 msgstr "；会丢弃 %(scenes)s（不在 SLAL json 中）"
 
-#: slsbpatcher/armor.py:827
+#: slsbpatcher/armor.py:862
 #, python-format
 msgid "; open from below"
 msgstr "；可从下方敞开"
 
-#: slsbpatcher/armorgui.py:532
+#: slsbpatcher/armorgui.py:537
 #, python-format
 msgid "; showing %(shown)d of %(total)d, search for more"
 msgstr "；显示 %(shown)d / %(total)d，可搜索更多"
@@ -402,55 +412,85 @@ msgstr "先前转换生成的 *.slsb.json 文件夹"
 msgid "A folder of SLATE action logs"
 msgstr "SLATE 动作日志文件夹"
 
-#: slsbpatcher/armor.py:80
+#: slsbpatcher/armor.py:85
 #, python-format
 msgid "a leotard: covers chest, belly and groin, not the butt and the thighs"
 msgstr "连体衣：遮盖胸部、腹部和裆部，不遮盖臀部和大腿"
 
-#: slsbpatcher/armor.py:83
+#: slsbpatcher/armor.py:88
 #, python-format
 msgid "a separate bra"
 msgstr "独立胸罩"
 
-#: slsbpatcher/armor.py:821
+#: slsbpatcher/armor.py:855
 #, python-format
 msgid "a separate piece"
 msgstr "独立部件"
 
-#: slsbpatcher/armor.py:94
+#: slsbpatcher/armor.py:100
 #, python-format
 msgid "a separate piece that covers the belly"
 msgstr "遮盖腹部的独立部件"
 
-#: slsbpatcher/armor.py:93
+#: slsbpatcher/armor.py:99
 #, python-format
 msgid "a separate piece that covers the chest"
 msgstr "遮盖胸部的独立部件"
 
-#: slsbpatcher/armor.py:96
+#: slsbpatcher/armor.py:102
 #, python-format
 msgid "a separate piece that covers the groin"
 msgstr "遮盖裆部的独立部件"
 
-#: slsbpatcher/armor.py:87
+#: slsbpatcher/armor.py:93
 #, python-format
 msgid "a separate piece that covers the groin under such an outfit"
 msgstr "在此类服装下遮盖裆部的独立部件"
 
-#: slsbpatcher/armor.py:95
+#: slsbpatcher/armor.py:101
 #, python-format
 msgid "a separate piece that covers the waist"
 msgstr "遮盖腰部的独立部件"
 
-#: slsbpatcher/armor.py:82
+#: slsbpatcher/armor.py:87
 #, python-format
 msgid "a separate thong"
 msgstr "独立丁字裤"
 
-#: slsbpatcher/armor.py:100
+#: slsbpatcher/armor.py:89
+#, python-format
+msgid "a short skirt"
+msgstr "短裙"
+
+#: slsbpatcher/armor.py:79
+#, python-format
+msgid "a short skirt, for its back"
+msgstr "短裙，对应其后摆"
+
+#: slsbpatcher/armor.py:78
+#, python-format
+msgid "a short skirt, for its front"
+msgstr "短裙，对应其前摆"
+
+#: slsbpatcher/armor.py:77
+#, python-format
+msgid "a short skirt: covers groin and butt, and the thighs show below it"
+msgstr "短裙：遮盖裆部和臀部，裙下露出大腿"
+
+#: slsbpatcher/armor.py:106
 #, python-format
 msgid "a skirt that leaves the thighs bare"
 msgstr "露出大腿的裙子"
+
+#: slsbpatcher/armor.py:81
+#, python-format
+msgid "a very short skirt, for its back"
+msgstr "超短裙，对应其后摆"
+
+#: slsbpatcher/armor.py:80
+#, python-format
+msgid "a very short skirt, for its front"
+msgstr "超短裙，对应其前摆"
 
 #: slsbpatcher/gui.py:271
 #, python-format
@@ -484,7 +524,7 @@ msgstr "新增"
 msgid "All"
 msgstr "全部"
 
-#: slsbpatcher/armor.py:829
+#: slsbpatcher/armor.py:864
 #, python-format
 msgid "all bare"
 msgstr "全部裸露"
@@ -565,7 +605,7 @@ msgstr "护甲关键词"
 msgid "Armor keywords to give out"
 msgstr "要给出的护甲关键词"
 
-#: slsbpatcher/armorgui.py:693
+#: slsbpatcher/armorgui.py:698
 #: slsbpatcher/coverage.py:24
 #, python-format
 msgid "back"
@@ -576,7 +616,7 @@ msgstr "背面"
 msgid "Back to what was measured"
 msgstr "恢复为测量结果"
 
-#: slsbpatcher/armor.py:127
+#: slsbpatcher/armor.py:137
 #, python-format
 msgid "bare"
 msgstr "裸露"
@@ -622,34 +662,34 @@ msgstr "按动作日志"
 msgid "by crajjjj, GPL-3.0"
 msgstr "作者 crajjjj，GPL-3.0"
 
-#: slsbpatcher/armorgui.py:525
+#: slsbpatcher/armorgui.py:530
 #, python-format
 msgid "by hand"
 msgstr "手动"
 
-#: slsbpatcher/armorgui.py:320
+#: slsbpatcher/armorgui.py:325
 #, python-format
 msgid "By keyword"
 msgstr "按关键词"
 
-#: slsbpatcher/armorgui.py:325
+#: slsbpatcher/armorgui.py:330
 #, python-format
 msgid "By plugin"
 msgstr "按插件"
 
-#: slsbpatcher/armorgui.py:504
+#: slsbpatcher/armorgui.py:509
 #: slsbpatcher/gui.py:1373
 #: slsbpatcher/gui.py:1553
 #, python-format
 msgid "Cancel"
 msgstr "取消"
 
-#: slsbpatcher/armor.py:736
+#: slsbpatcher/armor.py:770
 #, python-format
 msgid "cannot be measured, %(error)s"
 msgstr "无法测量，%(error)s"
 
-#: slsbpatcher/armor.py:433
+#: slsbpatcher/armor.py:451
 #, python-format
 msgid "cannot read KID file %(name)s: %(error)s"
 msgstr "无法读取 KID 文件 %(name)s：%(error)s"
@@ -664,12 +704,12 @@ msgstr "改动"
 msgid "chest"
 msgstr "胸部"
 
-#: slsbpatcher/armor.py:77
+#: slsbpatcher/armor.py:82
 #, python-format
 msgid "chest and groin are bare"
 msgstr "胸部和裆部裸露"
 
-#: slsbpatcher/armor.py:98
+#: slsbpatcher/armor.py:104
 #, python-format
 msgid "chest and groin are bare, or butt, belly and thighs"
 msgstr "胸部和裆部裸露，或臀部、腹部和大腿裸露"
@@ -679,8 +719,8 @@ msgstr "胸部和裆部裸露，或臀部、腹部和大腿裸露"
 msgid "chest, groin and butt are bare"
 msgstr "胸部、裆部和臀部裸露"
 
-#: slsbpatcher/armor.py:78
-#: slsbpatcher/armor.py:97
+#: slsbpatcher/armor.py:83
+#: slsbpatcher/armor.py:103
 #, python-format
 msgid "chest, groin or butt is bare"
 msgstr "胸部、裆部或臀部裸露"
@@ -695,9 +735,9 @@ msgstr "选择动画…"
 msgid "cleavage"
 msgstr "乳沟"
 
-#: slsbpatcher/armorgui.py:558
-#: slsbpatcher/armorgui.py:628
-#: slsbpatcher/armorgui.py:638
+#: slsbpatcher/armorgui.py:563
+#: slsbpatcher/armorgui.py:633
+#: slsbpatcher/armorgui.py:643
 #, python-format
 msgid "Click an outfit on the left to see it here."
 msgstr "点击左侧的服装，在此查看。"
@@ -732,27 +772,27 @@ msgstr "转换"
 msgid "Copy %(id)s"
 msgstr "复制 %(id)s"
 
-#: slsbpatcher/armor.py:127
+#: slsbpatcher/armor.py:137
 #, python-format
 msgid "covered"
 msgstr "遮盖"
 
-#: slsbpatcher/armor.py:129
+#: slsbpatcher/armor.py:139
 #, python-format
 msgid "covered, also under the skirt"
 msgstr "遮盖，裙下也有遮盖"
 
-#: slsbpatcher/armor.py:127
+#: slsbpatcher/armor.py:137
 #, python-format
 msgid "covered, but open from below"
 msgstr "遮盖，但可从下方敞开"
 
-#: slsbpatcher/armor.py:128
+#: slsbpatcher/armor.py:138
 #, python-format
 msgid "covered, but open from below; male genitals would stick out in front"
 msgstr "遮盖，但可从下方敞开；男性生殖器会从前方露出"
 
-#: slsbpatcher/armor.py:826
+#: slsbpatcher/armor.py:861
 #, python-format
 msgid "covers chest, groin and butt"
 msgstr "遮盖胸部、裆部和臀部"
@@ -764,15 +804,15 @@ msgstr "遮盖裆部和臀部"
 
 #: slsbpatcher/armor.py:73
 #, python-format
-msgid "covers groin and butt, not the thighs and the belly"
-msgstr "遮盖裆部和臀部，不遮盖大腿和腹部"
+msgid "covers groin and butt, not the thighs and the belly; or is worn under a short skirt"
+msgstr "遮盖裆部和臀部，不遮盖大腿和腹部；或穿在短裙之下"
 
 #: slsbpatcher/armor.py:68
 #, python-format
 msgid "covers the chest"
 msgstr "遮盖胸部"
 
-#: slsbpatcher/armor.py:99
+#: slsbpatcher/armor.py:105
 #, python-format
 msgid "covers the chest, but not between the breasts"
 msgstr "遮盖胸部，但不遮盖乳沟"
@@ -782,7 +822,7 @@ msgstr "遮盖胸部，但不遮盖乳沟"
 msgid "covers the chest, not the belly and the back"
 msgstr "遮盖胸部，不遮盖腹部和背部"
 
-#: slsbpatcher/armor.py:79
+#: slsbpatcher/armor.py:84
 #, python-format
 msgid "covers the chest, not the belly and the butt"
 msgstr "遮盖胸部，不遮盖腹部和臀部"
@@ -808,13 +848,13 @@ msgstr "不给出此关键词，或 AND、SLA、TNG、SOS、CAEKD、ORF 中的�
 msgid "do not give this item a keyword it would get; written like --give; repeatable"
 msgstr "不为此物品添加它本应获得的关键词；写法同 --give；可重复"
 
-#: slsbpatcher/armorgui.py:383
+#: slsbpatcher/armorgui.py:388
 #: slsbpatcher/gui.py:1146
 #, python-format
 msgid "Done. Run again"
 msgstr "已完成。再次运行"
 
-#: slsbpatcher/armorgui.py:658
+#: slsbpatcher/armorgui.py:663
 #, python-format
 msgid "Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt."
 msgstr "圆点：测量位置。绿色为遮盖，红色为裸露。拖动可旋转和俯仰。"
@@ -839,7 +879,7 @@ msgstr "所有动画都已排除：其注册表保持原样"
 msgid "every animation left out: not converted"
 msgstr "所有动画都已排除：不转换"
 
-#: slsbpatcher/armorgui.py:336
+#: slsbpatcher/armorgui.py:341
 #, python-format
 msgid "every outfit that shows skin has its keywords"
 msgstr "所有露肤服装都已拥有其关键词"
@@ -909,32 +949,32 @@ msgstr "先前转换生成的 *.slsb.json 文件夹，用于保留其包 hash �
 msgid "From"
 msgstr "来源"
 
-#: slsbpatcher/armorgui.py:694
+#: slsbpatcher/armorgui.py:699
 #, python-format
 msgid "from above"
 msgstr "从上方"
 
-#: slsbpatcher/armorgui.py:694
+#: slsbpatcher/armorgui.py:699
 #, python-format
 msgid "from below"
 msgstr "从下方"
 
-#: slsbpatcher/armorgui.py:693
+#: slsbpatcher/armorgui.py:698
 #, python-format
 msgid "front"
 msgstr "正面"
 
-#: slsbpatcher/armorgui.py:596
+#: slsbpatcher/armorgui.py:601
 #, python-format
 msgid "Front and back"
 msgstr "正面和背面"
 
-#: slsbpatcher/armorgui.py:530
+#: slsbpatcher/armorgui.py:535
 #, python-format
 msgid "Gets %(keywords)s"
 msgstr "获得 %(keywords)s"
 
-#: slsbpatcher/armorgui.py:603
+#: slsbpatcher/armorgui.py:608
 #, python-format
 msgid "Give it these keywords"
 msgstr "为它添加这些关键词"
@@ -959,12 +999,12 @@ msgstr "有注册表（打补丁已关闭）"
 msgid "has a registry: patched with the logs"
 msgstr "有注册表：按日志打补丁"
 
-#: slsbpatcher/armorgui.py:524
+#: slsbpatcher/armorgui.py:529
 #, python-format
 msgid "has it, from %(source)s"
 msgstr "已有，来自 %(source)s"
 
-#: slsbpatcher/armor.py:816
+#: slsbpatcher/armor.py:850
 #, python-format
 msgid "heels, %(height)g high"
 msgstr "高跟鞋，高 %(height)g"
@@ -1000,7 +1040,7 @@ msgid "Item"
 msgstr "物品"
 
 #: slsbpatcher/armorgui.py:71
-#: slsbpatcher/armorgui.py:408
+#: slsbpatcher/armorgui.py:413
 #, python-format
 msgid "Items"
 msgstr "物品数"
@@ -1010,7 +1050,7 @@ msgstr "物品数"
 msgid "Items that get keywords  (%(on)d of %(total)d ticked)"
 msgstr "获得关键词的物品（已勾选 %(on)d / %(total)d）"
 
-#: slsbpatcher/armor.py:630
+#: slsbpatcher/armor.py:650
 #, python-format
 msgid "its mesh is not in the load order"
 msgstr "其网格不在加载顺序中"
@@ -1020,13 +1060,13 @@ msgstr "其网格不在加载顺序中"
 msgid "Keep your conversion mods enabled: the output holds only the files that changed."
 msgstr "保持你的转换模组启用：输出只包含有改动的文件。"
 
-#: slsbpatcher/armorgui.py:407
-#: slsbpatcher/armorgui.py:493
+#: slsbpatcher/armorgui.py:412
+#: slsbpatcher/armorgui.py:498
 #, python-format
 msgid "Keyword"
 msgstr "关键词"
 
-#: slsbpatcher/armor.py:1051
+#: slsbpatcher/armor.py:1108
 #, python-format
 msgid "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"
 msgstr "加载顺序中没有 Keyword Item Distributor (KID)：没有它，该文件不会生效"
@@ -1041,17 +1081,17 @@ msgstr "关键词"
 msgid "Keywords it gets"
 msgstr "获得的关键词"
 
-#: slsbpatcher/armorgui.py:473
+#: slsbpatcher/armorgui.py:478
 #, python-format
 msgid "Keywords of %(name)s"
 msgstr "%(name)s 的关键词"
 
-#: slsbpatcher/armorgui.py:605
+#: slsbpatcher/armorgui.py:610
 #, python-format
 msgid "Keywords ▾"
 msgstr "关键词 ▼"
 
-#: slsbpatcher/armor.py:522
+#: slsbpatcher/armor.py:542
 #, python-format
 msgid "KID %(version)s only reads files in %(here)s, and %(count)d KID file of other mods is in %(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again"
 msgid_plural "KID %(version)s only reads files in %(here)s, and %(count)d KID files of other mods are in %(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again"
@@ -1110,7 +1150,7 @@ msgstr "让这个 SLAL json（文件名或主名）保持原样：不转换，�
 msgid "left alone"
 msgstr "保持原样"
 
-#: slsbpatcher/armorgui.py:338
+#: slsbpatcher/armorgui.py:343
 #, python-format
 msgid "Left alone, unticked"
 msgstr "保持原样，未勾选"
@@ -1120,7 +1160,7 @@ msgstr "保持原样，未勾选"
 msgid "Left alone, unticked (%(n)d)"
 msgstr "保持原样、未勾选（%(n)d）"
 
-#: slsbpatcher/armorgui.py:295
+#: slsbpatcher/armorgui.py:298
 #, python-format
 msgid "left as it is, has %(keywords)s"
 msgstr "保持原样，已有 %(keywords)s"
@@ -1130,7 +1170,7 @@ msgstr "保持原样，已有 %(keywords)s"
 msgid "left out"
 msgstr "已排除"
 
-#: slsbpatcher/armorgui.py:693
+#: slsbpatcher/armorgui.py:698
 #, python-format
 msgid "left side"
 msgstr "左侧"
@@ -1155,7 +1195,7 @@ msgstr "加载顺序：%(inputs)s   →   输出：%(out)s"
 msgid "logs"
 msgstr "日志"
 
-#: slsbpatcher/armor.py:846
+#: slsbpatcher/armor.py:881
 #, python-format
 msgid "man"
 msgstr "男性"
@@ -1165,7 +1205,7 @@ msgstr "男性"
 msgid "Measured"
 msgstr "测量结果"
 
-#: slsbpatcher/armorgui.py:525
+#: slsbpatcher/armorgui.py:530
 #, python-format
 msgid "measured"
 msgstr "测量所得"
@@ -1223,7 +1263,7 @@ msgstr "名称"
 msgid "Name your load order: an MO2 profile folder, a Data folder or a folder of SLAL packs (see --help)."
 msgstr "请指定加载顺序：MO2 配置档案文件夹、Data 文件夹或 SLAL 包文件夹（见 --help）。"
 
-#: slsbpatcher/armor.py:449
+#: slsbpatcher/armor.py:467
 #, python-format
 msgid "named for a child or teenager, never tagged"
 msgstr "名称指向儿童或青少年，从不添加标签"
@@ -1258,7 +1298,7 @@ msgstr "无改动（已在注册表中，或场景未安装）"
 msgid "no changes: already in the registries, or scenes not installed"
 msgstr "无改动：已在注册表中，或场景未安装"
 
-#: slsbpatcher/armor.py:602
+#: slsbpatcher/armor.py:622
 #, python-format
 msgid "no female body found (%(body)s): nothing can be measured"
 msgstr "未找到女性身体（%(body)s）：无法进行测量"
@@ -1279,27 +1319,27 @@ msgstr ""
 msgid "No load order: Menu > Options."
 msgstr "没有加载顺序：菜单 > 选项。"
 
-#: slsbpatcher/armor.py:423
+#: slsbpatcher/armor.py:441
 #, python-format
 msgid "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"
 msgstr "加载顺序中没有带护甲的插件：请选择 MO2 配置档案或游戏的 Data 文件夹"
 
-#: slsbpatcher/armor.py:761
+#: slsbpatcher/armor.py:795
 #, python-format
 msgid "No preview: %(error)s."
 msgstr "无法预览：%(error)s。"
 
-#: slsbpatcher/armor.py:752
+#: slsbpatcher/armor.py:786
 #, python-format
 msgid "No preview: %(note)s."
 msgstr "无法预览：%(note)s。"
 
-#: slsbpatcher/armor.py:757
+#: slsbpatcher/armor.py:791
 #, python-format
 msgid "No preview: its mesh is not in the load order."
 msgstr "无法预览：其网格不在加载顺序中。"
 
-#: slsbpatcher/armor.py:754
+#: slsbpatcher/armor.py:788
 #, python-format
 msgid "No preview: no female body was found to put it on."
 msgstr "无法预览：找不到可用来试穿的女性的身体。"
@@ -1334,7 +1374,7 @@ msgstr "无"
 msgid "none found; converting needs it"
 msgstr "自动查找（未找到，但转换需要它）"
 
-#: slsbpatcher/armor.py:1054
+#: slsbpatcher/armor.py:1111
 #, python-format
 msgid "none of %(families)s is in the load order: there are no keywords to give"
 msgstr "%(families)s 都不在加载顺序中：没有可给出的关键词"
@@ -1344,8 +1384,8 @@ msgstr "%(families)s 都不在加载顺序中：没有可给出的关键词"
 msgid "not a folder: %(path)s"
 msgstr "不是文件夹：%(path)s"
 
-#: slsbpatcher/armorgui.py:447
-#: slsbpatcher/armorgui.py:441
+#: slsbpatcher/armorgui.py:452
+#: slsbpatcher/armorgui.py:446
 #, python-format
 msgid "not installed"
 msgstr "未安装"
@@ -1355,20 +1395,25 @@ msgstr "未安装"
 msgid "Not installed in an MO2 instance."
 msgstr "未安装在 MO2 实例中。"
 
-#: slsbpatcher/armorgui.py:343
+#: slsbpatcher/armorgui.py:348
 #, python-format
 msgid "Not measured"
 msgstr "未测量"
 
-#: slsbpatcher/armor.py:818
+#: slsbpatcher/armor.py:852
 #, python-format
 msgid "not measured"
 msgstr "未测量"
 
-#: slsbpatcher/armorgui.py:297
+#: slsbpatcher/armorgui.py:300
 #, python-format
 msgid "nothing"
 msgstr "无"
+
+#: slsbpatcher/armorgui.py:304
+#, python-format
+msgid "nothing more"
+msgstr "无新增"
 
 #: slsbpatcher/gui.py:1121
 #, python-format
@@ -1385,33 +1430,33 @@ msgstr "没有需要忽略的 %(name)s：没有该名称的物品会获得关键
 msgid "Nothing to patch"
 msgstr "无需打补丁"
 
-#: slsbpatcher/armorgui.py:335
+#: slsbpatcher/armorgui.py:340
 #, python-format
 msgid "Nothing to tag"
 msgstr "没有要标记的物品"
 
-#: slsbpatcher/armorgui.py:371
+#: slsbpatcher/armorgui.py:376
 #, python-format
 msgid "Nothing to tag: removed the earlier %(file)s from %(out)s."
 msgstr "没有要标记的物品：已从 %(out)s 删除之前的 %(file)s。"
 
-#: slsbpatcher/armorgui.py:369
+#: slsbpatcher/armorgui.py:374
 #: slsbpatcher/gui.py:1139
 #, python-format
 msgid "Nothing to write."
 msgstr "无需写入。"
 
-#: slsbpatcher/armorgui.py:302
+#: slsbpatcher/armorgui.py:306
 #, python-format
 msgid "nothing, a covering outfit needs none"
 msgstr "无；有遮盖的服装不需要"
 
-#: slsbpatcher/armorgui.py:301
+#: slsbpatcher/armorgui.py:304
 #, python-format
 msgid "nothing, turned off in the options"
 msgstr "无；已在选项中关闭"
 
-#: slsbpatcher/armorgui.py:299
+#: slsbpatcher/armorgui.py:302
 #, python-format
 msgid "nothing; right-click to pick keywords"
 msgstr "无；右键选择关键词"
@@ -1421,7 +1466,7 @@ msgstr "无；右键选择关键词"
 msgid "Official tags are off by default, as in SLATE NG: P+ reads them per stage, so a scene-wide \"leadin\" makes every stage a lead-in."
 msgstr "官方标签默认关闭，与 SLATE NG 一致：P+ 按阶段读取它们，所以整个场景范围的“leadin”会让每个阶段都成为 lead-in。"
 
-#: slsbpatcher/armorgui.py:505
+#: slsbpatcher/armorgui.py:510
 #: slsbpatcher/gui.py:1374
 #: slsbpatcher/gui.py:1554
 #, python-format
@@ -1433,12 +1478,12 @@ msgstr "确定"
 msgid "Older conversions copied SLAL offsets 1:1, without the centering and furniture markers those offsets were made for. Scenes placed any other way (by hand, or by a newer converter) are left as they are."
 msgstr "旧版转换按 1:1 复制 SLAL 偏移，缺少这些偏移所对应的居中和家具标记。以其他方式放置的场景（手动或由较新的转换器放置）保持原样。"
 
-#: slsbpatcher/armor.py:847
+#: slsbpatcher/armor.py:882
 #, python-format
 msgid "On a %(who)s the groin is %(state)s."
 msgstr "在%(who)s身上，裆部%(state)s。"
 
-#: slsbpatcher/armor.py:845
+#: slsbpatcher/armor.py:880
 #, python-format
 msgid "On women and men the groin is %(state)s."
 msgstr "在女性和男性身上，裆部%(state)s。"
@@ -1605,13 +1650,13 @@ msgstr "插件"
 msgid "positional arguments"
 msgstr "位置参数"
 
-#: slsbpatcher/armorgui.py:607
-#: slsbpatcher/armorgui.py:647
+#: slsbpatcher/armorgui.py:612
+#: slsbpatcher/armorgui.py:652
 #, python-format
 msgid "Preview"
 msgstr "预览"
 
-#: slsbpatcher/armorgui.py:355
+#: slsbpatcher/armorgui.py:360
 #, python-format
 msgid "Preview: %(items)s to tag"
 msgstr "预览：%(items)s要标记"
@@ -1621,7 +1666,7 @@ msgstr "预览：%(items)s要标记"
 msgid "Preview: %(parts)s. Tick or untick, then press Run."
 msgstr "预览：%(parts)s。勾选或取消勾选，然后按“运行”。"
 
-#: slsbpatcher/armorgui.py:357
+#: slsbpatcher/armorgui.py:362
 #, python-format
 msgid "Preview: nothing to tag"
 msgstr "预览：没有要标记的物品"
@@ -1636,7 +1681,7 @@ msgstr "正在预览…"
 msgid "print only the summary, not the details"
 msgstr "只打印摘要，不打印详情"
 
-#: slsbpatcher/armorgui.py:349
+#: slsbpatcher/armorgui.py:354
 #, python-format
 msgid "Problems"
 msgstr "问题"
@@ -1708,7 +1753,7 @@ msgstr "报告将会发生的改动，不写入任何内容"
 msgid "Restart slsbPatcher for a new language to take effect."
 msgstr "要让新语言生效，请重启 slsbPatcher。"
 
-#: slsbpatcher/armorgui.py:693
+#: slsbpatcher/armorgui.py:698
 #, python-format
 msgid "right side"
 msgstr "右侧"
@@ -1718,7 +1763,7 @@ msgstr "右侧"
 msgid "right-click a pack: Re-convert adds the rest"
 msgstr "右键单击包：重新转换可补上其余部分"
 
-#: slsbpatcher/armorgui.py:364
+#: slsbpatcher/armorgui.py:369
 #: slsbpatcher/gui.py:193
 #: slsbpatcher/gui.py:336
 #: slsbpatcher/gui.py:1125
@@ -1727,7 +1772,7 @@ msgstr "右键单击包：重新转换可补上其余部分"
 msgid "Run"
 msgstr "运行"
 
-#: slsbpatcher/armorgui.py:364
+#: slsbpatcher/armorgui.py:369
 #: slsbpatcher/gui.py:1125
 #, python-format
 msgid "Run (nothing to write)"
@@ -1764,7 +1809,7 @@ msgstr "日志中提到但未安装的场景（%(n)d）"
 msgid "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."
 msgstr "SexLab Scene Builder（Scrab、I unpause、Miss Corruption、BabyImpala；Apache-2.0）、SLATE NG 的修补规则（GPL-3.0）、NumPy 和 lz4（BSD）。"
 
-#: slsbpatcher/armor.py:81
+#: slsbpatcher/armor.py:86
 #, python-format
 msgid "shoes with high heels"
 msgstr "高跟鞋"
@@ -1779,7 +1824,7 @@ msgstr "显示程序版本号并退出"
 msgid "show this help message and exit"
 msgstr "显示此帮助信息并退出"
 
-#: slsbpatcher/armorgui.py:597
+#: slsbpatcher/armorgui.py:602
 #, python-format
 msgid "Sides"
 msgstr "侧面"
@@ -1819,7 +1864,7 @@ msgstr ""
 "    slsbPatcher-cli --help\n"
 ""
 
-#: slsbpatcher/armorgui.py:373
+#: slsbpatcher/armorgui.py:378
 #, python-format
 msgid "Tagged %(items)s in the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up; KID gives out the keywords when the game starts."
 msgstr "已在 mod“%(mod)s”中标记 %(items)s。关闭 slsbPatcher 以便 MO2 识别；游戏启动时 KID 会分发这些关键词。"
@@ -1829,7 +1874,7 @@ msgstr "已在 mod“%(mod)s”中标记 %(items)s。关闭 slsbPatcher 以便 M
 msgid "Tags changed"
 msgstr "标签改动"
 
-#: slsbpatcher/armorgui.py:525
+#: slsbpatcher/armorgui.py:530
 #, python-format
 msgid "taken off by hand"
 msgstr "手动移除"
@@ -1839,7 +1884,7 @@ msgstr "手动移除"
 msgid "That folder has no file with a slate.actionlog list."
 msgstr "该文件夹中没有带 slate.actionlog 列表的文件。"
 
-#: slsbpatcher/armor.py:90
+#: slsbpatcher/armor.py:96
 #, python-format
 msgid "the belly is bare"
 msgstr "腹部裸露"
@@ -1850,29 +1895,29 @@ msgid "the bundled one: %(path)s"
 msgstr "内置的那份：%(path)s"
 
 #: slsbpatcher/armor.py:70
-#: slsbpatcher/armor.py:89
+#: slsbpatcher/armor.py:95
 #, python-format
 msgid "the chest is bare"
 msgstr "胸部裸露"
 
-#: slsbpatcher/armor.py:518
+#: slsbpatcher/armor.py:538
 #, python-format
 msgid "the Data folder itself"
 msgstr "Data 文件夹本身"
 
-#: slsbpatcher/armor.py:607
+#: slsbpatcher/armor.py:627
 #, python-format
 msgid "the female body of %(mod)s cannot be used: %(error)s"
 msgstr "%(mod)s 的女性身体无法使用：%(error)s"
 
 #: slsbpatcher/armor.py:75
-#: slsbpatcher/armor.py:88
-#: slsbpatcher/armor.py:92
+#: slsbpatcher/armor.py:94
+#: slsbpatcher/armor.py:98
 #, python-format
 msgid "the groin is bare"
 msgstr "裆部裸露"
 
-#: slsbpatcher/armor.py:84
+#: slsbpatcher/armor.py:90
 #, python-format
 msgid "the groin is bare, or open from below under a skirt, on women and men"
 msgstr "女性和男性的裆部裸露，或在裙子下可从下方看到"
@@ -1892,17 +1937,27 @@ msgstr "语言将在 slsbPatcher 重启后生效。"
 msgid "the mod \"%(name)s\""
 msgstr "mod“%(name)s”"
 
-#: slsbpatcher/armor.py:86
+#: slsbpatcher/armor.py:92
 #, python-format
 msgid "the same on men, but not on women"
 msgstr "男性同上，女性不是"
 
-#: slsbpatcher/armor.py:85
+#: slsbpatcher/armor.py:91
 #, python-format
 msgid "the same on women, but not on men"
 msgstr "女性同上，男性不是"
 
-#: slsbpatcher/armor.py:91
+#: slsbpatcher/armor.py:893
+#, python-format
+msgid "The skirt ends %(length)d units below the crotch, with nothing under it."
+msgstr "裙摆止于裆部下方 %(length)d 个单位处，裙下没有穿任何东西。"
+
+#: slsbpatcher/armor.py:891
+#, python-format
+msgid "The skirt ends %(length)d units below the crotch, with something worn under it."
+msgstr "裙摆止于裆部下方 %(length)d 个单位处，裙下穿有衣物。"
+
+#: slsbpatcher/armor.py:97
 #, python-format
 msgid "the waist is bare all around"
 msgstr "腰部四周裸露"
@@ -1987,12 +2042,12 @@ msgstr "取消勾选已显示"
 msgid "up to date"
 msgstr "已是最新"
 
-#: slsbpatcher/armor.py:521
+#: slsbpatcher/armor.py:541
 #, python-format
 msgid "Update KID to version 5 or later"
 msgstr "将 KID 更新到版本 5 或更高"
 
-#: slsbpatcher/armor.py:520
+#: slsbpatcher/armor.py:540
 #, python-format
 msgid "Update those mods, or let powerofthree's Config Updater move the files"
 msgstr "更新那些模组，或让 powerofthree 的 Config Updater 移动这些文件"
@@ -2025,7 +2080,7 @@ msgstr "将要发生"
 msgid "What to do"
 msgstr "要做什么"
 
-#: slsbpatcher/armorgui.py:408
+#: slsbpatcher/armorgui.py:413
 #, python-format
 msgid "When"
 msgstr "时机"
@@ -2065,7 +2120,7 @@ msgstr "使用"
 msgid "without"
 msgstr "不使用"
 
-#: slsbpatcher/armor.py:846
+#: slsbpatcher/armor.py:881
 #, python-format
 msgid "woman"
 msgstr "女性"
@@ -2085,7 +2140,7 @@ msgstr "改为写入护甲关键词：测量每件女性服装遮盖多少皮肤
 msgid "Writing keywords..."
 msgstr "正在写入关键词…"
 
-#: slsbpatcher/armorgui.py:378
+#: slsbpatcher/armorgui.py:383
 #, python-format
 msgid "Wrote %(file)s to %(out)s. Install that folder as a mod; KID gives out the keywords when the game starts."
 msgstr "已将 %(file)s 写入 %(out)s。将该文件夹安装为 mod；游戏启动时 KID 会分发这些关键词。"
@@ -2099,3 +2154,6 @@ msgstr "已把 %(files)s 写入 %(out)s。请把该文件夹作为模组安装�
 #, python-format
 msgid "Wrote %(files)s to the mod \"%(mod)s\". Close slsbPatcher so MO2 picks it up."
 msgstr "已把 %(files)s 写入模组“%(mod)s”。请关闭 slsbPatcher，以便 MO2 识别它。"
+
+#~ msgid "covers groin and butt, not the thighs and the belly"
+#~ msgstr "遮盖裆部和臀部，不遮盖大腿和腹部"

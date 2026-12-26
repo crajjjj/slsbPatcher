@@ -291,15 +291,20 @@ class ArmorPage:
         self.preview.refresh()
 
     def why_not(self, outfit: armor.Outfit) -> str:
-        if outfit.tags:
-            return _fmt("left as it is, has %(keywords)s", keywords=", ".join(sorted(outfit.tags)))
+        """Why an item gets nothing. The keywords it has only explain that where every installed mod
+        has been told about it: the others still go by what was measured."""
+        has = ", ".join(sorted(outfit.tags))
+        if has and all(outfit.tagged(family) for family in armor.FAMILIES if self.scanned.has(family)):
+            return _fmt("left as it is, has %(keywords)s", keywords=has)
         if outfit.note:
-            return _("nothing")
-        if outfit.loose:
-            return _("nothing; right-click to pick keywords")
-        if outfit.bare() or any(outfit.opens):
-            return _("nothing, turned off in the options")
-        return _("nothing, a covering outfit needs none")
+            why = _("nothing")
+        elif outfit.loose:
+            why = _("nothing; right-click to pick keywords")
+        elif outfit.bare() or any(outfit.opens):
+            why = _("nothing more") if has else _("nothing, turned off in the options")
+        else:
+            why = _("nothing, a covering outfit needs none")
+        return _fmt("%(why)s; has %(keywords)s", why=why, keywords=has) if has else why
 
     # ------------------------------------------------------------------ results
 
@@ -647,7 +652,7 @@ class PreviewTab:
         self.title.configure(text=outfit.name if outfit else _("Preview"))
         self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}\n" + (
             f"{armor.shows(outfit, _fmt)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
-            + (f"\n{armor.groin_words(outfit, _fmt)}" if armor.groin_words(outfit, _fmt) else ""))
+            + "".join(f"\n{words}" for words in (armor.groin_words(outfit, _fmt), armor.skirt_words(outfit, _fmt)) if words))
         self.pick.configure(state="normal" if outfit and not outfit.minor else "disabled")
         self.ticked.set(bool(row) and self.page.outfit_on(self.key))
         self.tick.configure(state="normal" if row else "disabled")

@@ -183,7 +183,8 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
   is just tagged with its color still gets them.)
 * **Items that get keywords** (the upper list) shows what was measured and which keywords each item
   gets. **Their plugins** (the lower list) leaves a whole mod alone with one tick. To see why an
-  outfit is not listed, type its name into the search box: it then shows up in grey, with the reason.
+  outfit is not listed, type its name into the search box: it then shows up in grey, with the reason
+  and the keywords it has already.
 * **You choose which keywords are given out.** *Menu > Options* lists all of them under *Armor
   keywords to give out*, with what each one stands for and how many items it would go to. Untick a
   keyword, or a mod's name to turn off all of its keywords.
@@ -207,6 +208,7 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 | It leaves bare | AND | SLA |
 |---|---|---|
 | nothing | none needed | none needed |
+| nothing, under a short skirt | what covers the chest, `AND_Miniskirt`, `AND_PelvicFlashRisk`, `AND_AssFlashRisk`, and `AND_Underwear` if something is worn under the skirt | `SLA_MiniSkirt` |
 | chest, groin and butt | `AND_EffectivelyNaked` (`AND_Bra_NoCover` and `AND_ArmorBottom_NoCover` for an open bra) | `EroticArmor` |
 | chest and groin | `AND_ArmorTop_NoCover`, `AND_ArmorBottom_NoCover`, `AND_AssCurtain` | `EroticArmor` |
 | chest | `AND_ArmorTop_NoCover` (`AND_Bra_NoCover` for an open bra) and what covers below | `SLA_ArmorHalfNaked` |
@@ -214,12 +216,20 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 | butt | what covers the chest and `AND_Thong` | `SLA_ArmorHalfNaked` |
 
 "What covers" is `AND_ArmorTop` or `AND_Bra` above, and `AND_ArmorBottom`, `AND_Underwear` or
-`AND_Thong` below. An outfit that covers the chest and leaves butt and belly bare gets
+`AND_Thong` below, or the keywords of a short skirt. An outfit that covers the chest and leaves butt and belly bare gets
 `SLA_ArmorHalfNakedBikini` instead of `SLA_ArmorHalfNaked`, and a leotard or bathing suit, which covers
 chest, belly and groin but not the butt and the thighs, gets `SLA_ArmorLewdLeotard`. Bras, panties and
 skirts in other slots get their AND keyword when they belong to such an outfit (same plugin), so a
 bikini worn whole counts as covering what it covers. Only keywords that exist in your load order are
 written.
+
+A **short skirt** goes around both legs, ends on the upper half of the thighs, and leaves skin to see
+below its hem. To AND a skirt is a curtain in front and one behind, which now and then show what is
+under them, so the outfit also says how often: `AND_PelvicFlashRisk` and `AND_AssFlashRisk`, or
+`AND_PelvicFlashRiskHigh` and `AND_AssFlashRiskHigh` for a skirt that ends right below the crotch.
+Thigh-high boots and stockings do not change that. A skirt over leggings or trousers that hide the
+legs up to its hem cannot be told from a tunic and gets nothing, and neither does a flap in front
+and one behind. If you turn off `AND_Miniskirt`, these outfits count as covering.
 
 And, for the kind of clothes and the two body mods:
 
@@ -232,8 +242,8 @@ And, for the kind of clothes and the two body mods:
 | a skirt that is open from below, with nothing under it | `TNG_Revealing`, or `TNG_RevealingOnlyWomen` or `TNG_RevealingOnlyMen` if it is one only on women or men |
 | a separate piece that covers the groin under such an outfit | `TNG_Covering` |
 
-The three SLA keywords in that table and the one for leotards come from Baka's version of SexLab
-Aroused, and are written only if yours has them; without it a leotard gets `SLA_ArmorHalfNaked`. SOS has one keyword for both sexes: without TNG's keyword beside it, it
+The three SLA keywords in that table, the one for leotards and the one for short skirts come from
+Baka's version of SexLab Aroused, and are written only if yours has them; without it a leotard gets `SLA_ArmorHalfNaked`. SOS has one keyword for both sexes: without TNG's keyword beside it, it
 would show a man through his trousers, so such an outfit gets it only together with TNG's.
 
 A man's body has a hole where TNG attaches the genitals. Under an outfit that counts as covering, TNG

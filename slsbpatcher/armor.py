@@ -70,17 +70,23 @@ MEASURED = {
           ("AND_ArmorTop_NoCover", N_("the chest is bare")),
           ("AND_Bra_NoCover", N_("a bra that leaves the chest bare")),
           ("AND_ArmorBottom", N_("covers groin and butt")),
-          ("AND_Underwear", N_("covers groin and butt, not the thighs and the belly")),
+          ("AND_Underwear", N_("covers groin and butt, not the thighs and the belly; or is worn under a short skirt")),
           ("AND_Thong", N_("covers the groin, not the butt")),
           ("AND_ArmorBottom_NoCover", N_("the groin is bare")),
-          ("AND_AssCurtain", N_("the groin is bare, the butt is not"))),
+          ("AND_AssCurtain", N_("the groin is bare, the butt is not")),
+          ("AND_Miniskirt", N_("a short skirt: covers groin and butt, and the thighs show below it")),
+          ("AND_PelvicFlashRisk", N_("a short skirt, for its front")),
+          ("AND_AssFlashRisk", N_("a short skirt, for its back")),
+          ("AND_PelvicFlashRiskHigh", N_("a very short skirt, for its front")),
+          ("AND_AssFlashRiskHigh", N_("a very short skirt, for its back"))),
     SLA: (("EroticArmor", N_("chest and groin are bare")),
           ("SLA_ArmorHalfNaked", N_("chest, groin or butt is bare")),
           ("SLA_ArmorHalfNakedBikini", N_("covers the chest, not the belly and the butt")),
           ("SLA_ArmorLewdLeotard", N_("a leotard: covers chest, belly and groin, not the butt and the thighs")),
           ("SLA_KillerHeels", N_("shoes with high heels")),
           ("SLA_ThongT", N_("a separate thong")),
-          ("SLA_Brabikini", N_("a separate bra"))),
+          ("SLA_Brabikini", N_("a separate bra")),
+          ("SLA_MiniSkirt", N_("a short skirt"))),
     TNG: (("TNG_Revealing", N_("the groin is bare, or open from below under a skirt, on women and men")),
           ("TNG_RevealingOnlyWomen", N_("the same on women, but not on men")),
           ("TNG_RevealingOnlyMen", N_("the same on men, but not on women")),
@@ -118,10 +124,14 @@ ONE_OF = (frozenset(name.lower() for name in tng.STATUS),
           frozenset(("sos_revealing", "sos_concealing")),
           *(frozenset((f"exposed{part}".lower(), f"covered{part}".lower())) for part in EXPOSURE.values()))
 LEOTARD = "sla_armorlewdleotard"
+MINISKIRT = "and_miniskirt"
 HEELS = frozenset(("sla_killerheels", "sla_bootsheels"))
 HEEL = 3.5          # shoes that lift the wearer this much are high heels; trainers do up to about 1
 NARROW = 0.1        # a thong covers less of the butt than this; small panties cover little more
 CUPS = 0.75         # a bra covers this much of the breasts; a strap across them does not
+SHORT = 12          # a skirt that ends further below the crotch than this, in units, reaches the middle of the thighs
+VERY_SHORT = 3      # one that ends no lower than this flies up easily
+LEGS = 2            # so many units of thigh show skin right under a skirt; under a tunic there are trousers
 CACHE_VERSION, CACHE_SIZE = 5, 40000
 # What an outfit does with the groin (coverage.groin), in words.
 GROIN = {"bare": N_("bare"), "covered": N_("covered"), "skirt": N_("covered, but open from below"),
@@ -307,6 +317,7 @@ class Outfit:
     women: str = ""                       # what it does with a woman's groin, one of GROIN; empty if not measured
     men: str = ""                         # the same for a man's
     heel: float = 0.0                     # how far shoes lift the wearer
+    skirt: coverage.Skirt | None = None   # what hangs between the legs; nothing if not measured
 
     @property
     def key(self) -> str:
@@ -354,6 +365,13 @@ class Outfit:
     def short(self) -> bool:
         """Covers what a skirt covers, and not the thighs."""
         return self.open("thighs") and not self.open("groin") and not self.open("butt")
+
+    @property
+    def mini(self) -> bool:
+        """A short skirt: it covers groin and butt, ends on the thighs, and they show there. Not a
+        tunic over trousers, and not a long skirt with a slit."""
+        return (not self.loose and bool(self.skirt) and 0 < self.skirt.length <= SHORT and self.skirt.legs >= LEGS
+                and not self.open("groin") and not self.open("butt"))
 
     @property
     def leotard(self) -> bool:
@@ -482,6 +500,8 @@ def scan(inputs: list[Path]) -> Scan:
         meter.measure_women([o for o in found.outfits if o.measured and "groin" not in o.bare() and (
             found.has(TNG) and not o.tagged(TNG) and not o.genital_slot or found.has(ORF) and not o.tagged(ORF) and o.short
             or found.has(SLA) and not o.tagged(SLA) and o.leotard)])
+        meter.measure_skirts([o for o in found.outfits if o.measured and not o.open("groin") and not o.open("butt") and (
+            found.has(AND) and not o.tagged(AND) or found.has(SLA) and not o.tagged(SLA) and not o.device)])
         found.open_groin = {o.armor.key[1] for o in found.outfits if "groin" in o.bare() and tng_keywords(o, found)
                             } if found.has(TNG) else set()
         # AND adds up everything worn. Once a bikini top says it leaves the bottom bare, the panties
@@ -646,6 +666,14 @@ class _Meter:
 
         self._run("woman:", [(o, o.meshes) for o in outfits], _measure_woman, apply)
 
+    def measure_skirts(self, outfits: list[Outfit]) -> None:
+        """What hangs below the crotch, of outfits that cover groin and butt."""
+        def apply(wearing, result):
+            for outfit in wearing:
+                outfit.skirt = None if isinstance(result, str) else coverage.Skirt(*result)
+
+        self._run("skirt:", [(o, o.meshes) for o in outfits], _measure_skirt, apply)
+
     def measure_heels(self, shoes: list[Outfit]) -> None:
         def apply(wearing, height):
             for outfit in wearing:
@@ -711,6 +739,12 @@ def _measure_man(body: coverage.Body, meshes: list[bytes]) -> str:
 
 def _measure_woman(body: coverage.Body, meshes: list[bytes]) -> str:
     return coverage.groin(body, meshes, man=False)
+
+
+def _measure_skirt(body: coverage.Body, meshes: list[bytes]) -> list:
+    """[length, units of bare thigh, lined]"""
+    found = coverage.skirt(body, meshes)
+    return [found.length, found.legs, found.lined]
 
 
 def _measure_heel(_body, meshes: list[bytes]) -> float:
@@ -820,13 +854,14 @@ def shows(outfit: Outfit, tr=None) -> str:
         covers = [region for region in ("chest", "belly", "waist", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
         return _say("a separate piece", tr) + (_say(", covers %(regions)s", tr, regions=_and(covers, tr)) if covers else "")
     bare = outfit.bare()
+    skirt = _say("; a short skirt", tr) if outfit.mini else ""
     if not bare:
         women, men = outfit.opens
         less = [region for region in ("cleavage", "belly", "waist", "thighs") if outfit.open(region)]
         return _say("covers chest, groin and butt", tr) + (_say(", not %(regions)s", tr, regions=_and(less, tr)) if less else "") + (
-            _say("; open from below", tr) + ("" if women and men else _say(" on women", tr) if women else _say(" on men", tr))
-            if women or men else "")
-    return _say("all bare", tr) if len(bare) == 3 else _say("%(regions)s bare", tr, regions=_and(bare, tr))
+            skirt + _say("; open from below", tr) + ("" if women and men else _say(" on women", tr) if women else _say(" on men", tr))
+            if women or men else skirt)
+    return (_say("all bare", tr) if len(bare) == 3 else _say("%(regions)s bare", tr, regions=_and(bare, tr))) + skirt
 
 
 def _and(words: list[str], tr=None) -> str:
@@ -848,10 +883,21 @@ def groin_words(outfit: Outfit, tr=None) -> str:
                     for who, what in people if what)
 
 
-def and_keywords(outfit: Outfit) -> list[str]:
+def skirt_words(outfit: Outfit, tr=None) -> str:
+    """How short a short skirt is, in one sentence."""
+    if not outfit.mini:
+        return ""
+    if outfit.skirt.lined:
+        return _say("The skirt ends %(length)d units below the crotch, with something worn under it.", tr,
+                    length=outfit.skirt.length)
+    return _say("The skirt ends %(length)d units below the crotch, with nothing under it.", tr, length=outfit.skirt.length)
+
+
+def and_keywords(outfit: Outfit, skirts: bool = False) -> list[str]:
     """AND adds up the keywords of everything worn: what covers each half, or that nothing does.
 
     An outfit with no AND keyword at all counts as covering everything, so both halves are named.
+    `skirts` is whether short skirts are told apart: they cover, but not always.
     """
     if not outfit.measured or outfit.loose and not outfit.piece:
         return []
@@ -860,8 +906,9 @@ def and_keywords(outfit: Outfit) -> list[str]:
         out = _top(cloth) if cloth["chest"] >= BARE_BELOW else []
         return out + _bottom(cloth) if cloth["groin"] >= BARE_BELOW else out
     covered, bare = outfit.measured.covered, outfit.bare()
+    skirt = _skirt(outfit.skirt) if skirts and outfit.mini else []
     if not bare:
-        return []
+        return _top(covered) + skirt if skirt else []
     top = _top(covered)
     if "chest" in bare:  # a bra with an opening is still a bra to AND, one that does not cover
         cups = top == ["AND_Bra"] and covered["breasts"] >= BARE_BELOW
@@ -869,7 +916,7 @@ def and_keywords(outfit: Outfit) -> list[str]:
             return ["AND_EffectivelyNaked"]
         top = ["AND_Bra_NoCover" if cups else "AND_ArmorTop_NoCover"]
     if "groin" not in bare:
-        return top + _bottom(covered)
+        return top + (skirt or _bottom(covered))
     return top + ["AND_ArmorBottom_NoCover"] + ([] if "butt" in bare else ["AND_AssCurtain"])
 
 
@@ -883,6 +930,14 @@ def _bottom(covered: dict[str, float]) -> list[str]:
     if covered["butt"] < BARE_BELOW:
         return ["AND_Thong"]
     return ["AND_Underwear" if covered["thighs"] < 0.3 and covered["belly"] < BARE_BELOW else "AND_ArmorBottom"]
+
+
+def _skirt(skirt: coverage.Skirt) -> list[str]:
+    """A short skirt is a curtain in front and one behind to AND, which shows what is under it now
+    and then: the shorter, the more often. A curtain needs to say how often, and what is worn under
+    it is underwear."""
+    risk = "High" if skirt.length <= VERY_SHORT else ""
+    return ["AND_Miniskirt", f"AND_PelvicFlashRisk{risk}", f"AND_AssFlashRisk{risk}"] + (["AND_Underwear"] if skirt.lined else [])
 
 
 def sla_keywords(outfit: Outfit, leotards: bool = False) -> list[str]:
@@ -904,8 +959,10 @@ def sla_keywords(outfit: Outfit, leotards: bool = False) -> list[str]:
 def baka_keywords(outfit: Outfit) -> list[str]:
     """The SLA keywords about the kind of clothes, as far as a mesh tells. Not for restraints: other
     mods take off what is tagged as underwear, and a locked belt must stay on."""
-    if outfit.device or not outfit.loose:
+    if outfit.device:
         return []
+    if not outfit.loose:
+        return ["SLA_MiniSkirt"] if outfit.mini and not outfit.tagged(SLA) else []
     out = ["SLA_KillerHeels"] if outfit.heel >= HEEL and not outfit.has(*HEELS) else []
     if outfit.measured and not outfit.tagged(SLA):
         cloth = outfit.measured.cloth
@@ -984,7 +1041,7 @@ def decide(outfit: Outfit, found: Scan, options: Options) -> list[str]:
     withheld = {name.lower() for name in options.withheld}
     out = []
     if found.has(AND) and not outfit.tagged(AND):
-        out += and_keywords(outfit)
+        out += and_keywords(outfit, MINISKIRT in found.keywords and MINISKIRT not in unwanted | withheld)
     if found.has(SLA) and not outfit.tagged(SLA):
         out += sla_keywords(outfit, LEOTARD in found.keywords and LEOTARD not in unwanted | withheld)
     if found.has(SLA):
@@ -1211,6 +1268,8 @@ def _details(o: Outcome, found: Scan) -> list[str]:
                 lines.append(f"      {shows(d.outfit)}")
             if groin_words(d.outfit):
                 lines.append(f"      {groin_words(d.outfit)}")
+            if skirt_words(d.outfit):
+                lines.append(f"      {skirt_words(d.outfit)}")
             if d.outfit.tags:
                 lines.append(f"      has {', '.join(sorted(d.outfit.tags))}")
     if o.left_alone:
