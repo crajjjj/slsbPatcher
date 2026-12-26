@@ -52,6 +52,8 @@ SQUARE = np.array([(-12, -12, 0), (12, -12, 0), (12, 12, 0), (-12, 12, 0)], np.f
 BRIEFS = SQUARE[0] + np.array((0, 0, 58), np.float32), SQUARE[1]  # closes the skirt from below
 SHORT = SKIRT[0], cloth(lambda x, y, z: z > 54)[1]                 # a dress with a skirt above the knee
 LOW_CUT = cloth(lambda x, y, z: (y > 0) & (z > 89) & (z < 104) & (abs(x) > 3))
+SUIT = cloth(lambda x, y, z: (z < 104) & ((z > 76) | (y > 0) & (z > 62) | (y > 0) & (abs(x) < 3) & (z > 50)))
+FLAP = SKIRT[0], cloth(lambda x, y, z: (y > 0) & (abs(x) < 2) & (z > 50) & (z < 70))[1]  # hangs in front of the groin
 
 
 def make_nif(shapes, bone="NPC Spine", heel=None) -> bytes:
@@ -229,7 +231,7 @@ def make_load_order(data: Path) -> None:
                          "Keyword = AND_ArmorTop|Weapon|NONE\nKeyword = AND_ArmorTop|Armor|Tagged Strap,-Outfits.esp\n")
 
 
-CLOTHING = ["SLA_KillerHeels", "SLA_BootsHeels", "SLA_ThongT", "SLA_Brabikini"]
+CLOTHING = ["SLA_KillerHeels", "SLA_BootsHeels", "SLA_ThongT", "SLA_Brabikini", "SLA_ArmorLewdLeotard"]
 SOS_ESM = "Schlongs of Skyrim - Core.esm"
 SDTA = '[{"name":"NPC","pos":[0,0,%s]},{"name":"L Toe","pos":[0,9,9]}]'
 
@@ -248,6 +250,7 @@ def make_full_order(data: Path) -> None:
 
     man = {"bare": outfit(), "trousers": outfit(EVERYTHING), "kilt": kilt(52)}
     meshes = {"robe": outfit(EVERYTHING), "top": outfit(CHEST), "bra": outfit(CHEST), "thong": outfit(FRONT),
+              "suit": outfit(SUIT, BRIEFS), "smock": outfit(cloth(lambda x, y, z: (z < 104) & (z > 76)), FLAP),
               "heels": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=5.5),
               "sdta": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=SDTA % 4.25),
               "flats": make_nif([("S", *STRAP, 0, "x.dds", 1.0)], heel=1.0)}
@@ -256,7 +259,8 @@ def make_full_order(data: Path) -> None:
     # Masters: Skyrim.esm 00, TheNewGentleman.esp 01, Copies.esp 02, its own records 03.
     looks = {"robe": ("robe", "trousers"), "top": ("top", "bare"), "topman": ("top", "trousers"), "bra": ("bra", "bare"),
              "thong": ("thong", "bare"), "heels": ("heels", "bare"), "sdta": ("sdta", "bare"), "flats": ("flats", "bare"),
-             "kilt": ("robe", "kilt"), "topkilt": ("top", "kilt"), "kilts": ("man_kilt", "kilt"), "skirt": ("man_kilt", "trousers")}
+             "kilt": ("robe", "kilt"), "topkilt": ("top", "kilt"), "kilts": ("man_kilt", "kilt"), "skirt": ("man_kilt", "trousers"),
+             "suit": ("suit", "trousers"), "smock": ("smock", "trousers")}
     addons = {name: 0x03000800 + i for i, name in enumerate(looks)}
     items = [("Robe", "robe", {}), ("Open Dress", "top", {}), ("Open Suit", "topman", {}),
              ("Copied Dress", "top", {"keywords": [0x02000900]}), ("Told Dress", "top", {"keywords": [0x01000FFE]}),
@@ -264,7 +268,9 @@ def make_full_order(data: Path) -> None:
              ("Teen Dress", "top", {}), ("Small Bra", "bra", {"slots": (56,)}), ("Small Thong", "thong", {"slots": (49,)}),
              ("Chastity Belt", "thong", {"slots": (49,)}), ("Pumps", "heels", {"slots": (37,)}),
              ("Pumps too", "sdta", {"slots": (37,)}), ("Flats", "flats", {"slots": (37,)}),
-             ("Kilt", "kilt", {}), ("Open Kilt", "topkilt", {}), ("Two Kilts", "kilts", {}), ("Skirt", "skirt", {})]
+             ("Kilt", "kilt", {}), ("Open Kilt", "topkilt", {}), ("Two Kilts", "kilts", {}), ("Skirt", "skirt", {}),
+             ("Bathing Suit", "suit", {}), ("Smock", "smock", {}), ("Leather Harness", "suit", {}),
+             ("Told Smock", "smock", {"keywords": [0x01000FFE]})]
     records = [arma(addons[name], rf"y\{mesh}_1.nif", man=rf"y\man_{his}_1.nif") for name, (mesh, his) in looks.items()]
     records += [armo(0x03000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
     put(data, "Wardrobe.esp", make_plugin(["Skyrim.esm", "TheNewGentleman.esp", "Copies.esp"], records))
@@ -426,9 +432,36 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual((woman(kilt(32)), woman(kilt(52))), ("covered", "skirt"))
         # Looked at from between her legs: just under the lowest part of the body there, not from the thighs.
         legs = np.array([(x, y, 66 + abs(y) / 4 if abs(x) < 2 else 58) for x in (-5, -1, 0, 1, 5) for y in range(-1, 5)], float)
-        under = coverage._crotch(legs)
+        under = coverage._between_thighs(legs)
         self.assertLess(abs(under[:, 0]).max(), 1.5)
         self.assertEqual((under[:, 2].min(), len(under)), (65.5, 18))
+
+    def test_a_womans_groin_between_thighs_that_nearly_touch(self):
+        """The lowest points between her legs are on the thighs, and what fits tightly ends above them."""
+        around, up = np.meshgrid(np.linspace(0, 2 * np.pi, 40, endpoint=False), np.linspace(40, 66, 40))
+        parts = [(np.where(POSITIONS[:, 2:] < 65, POSITIONS * (1, 1, 0) + (0, 0, 65), POSITIONS), TRIANGLES)]
+        a = np.arange(40 * 39).reshape(39, 40)
+        b = np.roll(a, -1, axis=1)
+        tube = np.concatenate([np.stack((a, b, b + 40), -1).reshape(-1, 3), np.stack((a, b + 40, a + 40), -1).reshape(-1, 3)])
+        for middle in (-5.6, 5.6):
+            parts.append((np.stack((middle + 4.3 * np.cos(around), 5 * np.sin(around), up), -1).reshape(-1, 3), tube))
+        x, y = np.meshgrid(np.linspace(-6, 6, 25), np.linspace(-5, 5, 21))
+        a = np.arange(21 * 25).reshape(21, 25)[:-1, :-1]
+        floor = np.stack((x, y, np.full(x.shape, 65)), -1).reshape(-1, 3), np.concatenate([  # looks down
+            np.stack((a, a + 25, a + 1), -1).reshape(-1, 3), np.stack((a + 1, a + 25, a + 26), -1).reshape(-1, 3)])
+        parts.append(floor)
+        starts = np.cumsum([0, *(len(p) for p, _ in parts)])
+        skin = ("Body", np.concatenate([p for p, _ in parts]).astype(np.float32),
+                np.concatenate([t + start for (_, t), start in zip(parts, starts)]), nif.SKIN_TINT, BODY_TEXTURE, 1.0)
+        body = coverage.Body(make_nif([skin]))
+        between = floor[0].astype(np.float32) - np.array((0, 0, 0.5), np.float32), floor[1]
+        tight = [cloth(lambda x, y, z: z > 65), between]
+        skirt = SKIRT[0], cloth(lambda x, y, z: z > 54)[1]
+
+        def woman(*worn):
+            return coverage.groin(body, [make_nif([skin] + [(f"Cloth{i}", *part, 0, "x.dds", 1.0) for i, part in enumerate(worn)])], man=False)
+        self.assertEqual((woman(), woman(*tight)), ("bare", "covered"))
+        self.assertEqual((woman(skirt), woman(skirt, *tight), woman(skirt, between)), ("skirt", "lined", "lined"))
 
     def test_parts_for_a_slot_that_is_taken(self):
         mesh = nif.Nif(kilt(52))
@@ -519,6 +552,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.keywords(), ([], []))
         self.assertEqual(self.keywords(thighs=0, belly=0, back=0), ([], []))
         self.assertEqual(self.keywords(chest=0, groin=0, butt=0), (["AND_EffectivelyNaked"], ["EroticArmor"]))
+        # The top of a bikini that is open where it should cover: not naked, but a bra that does not cover.
+        top = dict.fromkeys(coverage.REGIONS, 0)
+        self.assertEqual(self.keywords(**top | {"breasts": 0.8}), (["AND_Bra_NoCover", "AND_ArmorBottom_NoCover"], ["EroticArmor"]))
+        self.assertEqual(self.keywords(**top | {"breasts": 0.4}), (["AND_EffectivelyNaked"], ["EroticArmor"]))
+        self.assertEqual(self.keywords(**top | {"breasts": 0.8, "belly": 1}), (["AND_EffectivelyNaked"], ["EroticArmor"]))
         self.assertEqual(self.keywords(butt=0), (["AND_ArmorTop", "AND_Thong"], ["SLA_ArmorHalfNaked"]))
         self.assertEqual(self.keywords(butt=0, belly=0, back=0, thighs=0),
                          (["AND_Bra", "AND_Thong"], ["SLA_ArmorHalfNakedBikini"]))
@@ -531,6 +569,20 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.keywords(chest=0, groin=0),
                          (["AND_ArmorTop_NoCover", "AND_ArmorBottom_NoCover", "AND_AssCurtain"], ["EroticArmor"]))
 
+    def test_leotards(self):
+        def word(leotards=True, slot=armor.BODY_SLOT, women="covered", device=False, **covered):
+            shares = dict.fromkeys(coverage.REGIONS, 1.0) | {"butt": 0.45, "thighs": 0, "back": 0.3} | covered
+            return armor.sla_keywords(armor.Outfit(
+                plugins.Armor((0x800, "a.esp"), "A.esp", "A.esp", slots=frozenset({slot})), "", [], women=women, device=device,
+                measured=coverage.Measured(shares, shares, True)), leotards)
+        leotard, half = ["SLA_ArmorLewdLeotard"], ["SLA_ArmorHalfNaked"]
+        self.assertEqual((word(), word(butt=0, back=0, waist=0.5), word(cleavage=0)), (leotard,) * 3)
+        self.assertEqual(word(leotards=False), half)  # an SLA without that keyword
+        self.assertEqual((word(thighs=1), word(waist=0), word(groin=0), word(chest=0)), (half,) * 4)
+        self.assertEqual(word(belly=0), ["SLA_ArmorHalfNakedBikini"])
+        self.assertEqual((word(women="skirt"), word(women="tight"), word(women="lined"), word(device=True)), (half,) * 4)
+        self.assertEqual((word(butt=1), word(slot=49)), ([], []))
+
     def test_outfit_words(self):
         def words(women="covered", **covered):
             shares = dict.fromkeys(coverage.REGIONS, 1.0) | covered
@@ -542,7 +594,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(words(chest=0, groin=0), ["Revealing", "NearlyNaked"])
         self.assertEqual(words(butt=0, belly=0, thighs=0), ["Revealing", "NearlyNaked"])
         self.assertEqual((words(cleavage=0), words(cleavage=0, chest=0)), (["Cleavage"], ["Revealing"]))
-        self.assertEqual((words(thighs=0), words("skirt", thighs=0), words("tight", thighs=0)), ([], ["ShortSkirt"], ["ShortSkirt"]))
+        self.assertEqual((words(thighs=0), words("skirt", thighs=0), words("tight", thighs=0), words("lined", thighs=0)),
+                         ([], ["ShortSkirt"], ["ShortSkirt"], ["ShortSkirt"]))
         self.assertEqual((words("skirt"), words("skirt", thighs=0, butt=0)), ([], ["Revealing"]))
 
     def test_every_partly_bare_outfit_names_both_halves(self):
@@ -915,6 +968,10 @@ class FullOrderTests(LoadOrderTests):
             "Open Kilt": [*self.TOP, "TNG_Revealing", "SOS_Revealing"],
             "Two Kilts": ["TNG_Revealing"],
             "Skirt": ["TNG_RevealingOnlyWomen"],
+            "Bathing Suit": ["AND_ArmorTop", "AND_Thong", "SLA_ArmorLewdLeotard"],
+            "Smock": ["AND_ArmorTop", "AND_Thong", "SLA_ArmorHalfNaked", "TNG_RevealingOnlyWomen"],  # the same, but open from below
+            "Leather Harness": ["AND_ArmorTop", "AND_Thong", "SLA_ArmorHalfNaked"],
+            "Told Smock": ["AND_ArmorTop", "AND_Thong", "SLA_ArmorHalfNaked"],
         })
         outfit = {o.name: o for o in self.found.outfits}
         self.assertEqual(armor.shows(outfit["Kilt"]), "covers chest, groin and butt; open from below on men")
@@ -968,6 +1025,22 @@ class FullOrderTests(LoadOrderTests):
         outcome = armor.execute(options, self.found)
         self.assertEqual((outcome.not_there, outcome.problems), (["0x1~gone.esp", "No_Such"], []))
         self.assertIn("Set by hand, but not in this load order: 0x1~gone.esp, No_Such", "\n".join(outcome.report))
+
+    def test_one_keyword_taking_the_place_of_another(self):
+        self.assertEqual(self.decided(withheld=["SLA_ArmorLewdLeotard"])["Bathing Suit"][2:], ["SLA_ArmorHalfNaked"])
+        suit = next(o for o in self.found.outfits if o.name == "Bathing Suit")
+        options = self.options(dry_run=True)
+
+        def pick(keyword, on):
+            armor.pick(suit, self.found, options, keyword, on)
+            return armor.decide(suit, self.found, options)[2:]
+        self.assertEqual(pick("SLA_ArmorLewdLeotard", False), ["SLA_ArmorHalfNaked"])
+        self.assertEqual(pick("SLA_ArmorHalfNaked", False), [])  # neither of them
+        self.assertEqual(pick("SLA_ArmorLewdLeotard", True), ["SLA_ArmorLewdLeotard"])
+        self.assertEqual(options.by_hand, {})
+        self.assertEqual(pick("SLA_ArmorHalfNaked", True), ["SLA_ArmorHalfNaked"])
+        self.assertEqual(pick("SLA_ArmorLewdLeotard", True), ["SLA_ArmorLewdLeotard"])
+        self.assertEqual(options.by_hand, {})
 
     def test_no_keywords_for_children_whoever_asks(self):
         outcome = armor.execute(self.options(dry_run=True, by_hand={"0x908~wardrobe.esp": {"Elegant": True}}), self.found)
@@ -1052,7 +1125,7 @@ class FullOrderTests(LoadOrderTests):
                 self.assertEqual(options.keywords.tree.set(armor.ORF, "items"), "not installed")
                 options.keywords.toggle(armor.TNG)
                 options.keywords.toggle("SLA_KillerHeels")
-                self.assertEqual(options.keywords.tree.set(armor.SLA, "when"), "5 of 6 keywords given out")
+                self.assertEqual(options.keywords.tree.set(armor.SLA, "when"), "6 of 7 keywords given out")
                 options.keywords.toggle(armor.SLA)  # some are on: all off, then all on
                 options.keywords.toggle(armor.SLA)
                 self.assertEqual(page.withheld, set())

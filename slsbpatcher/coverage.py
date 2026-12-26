@@ -26,6 +26,7 @@ SKIN_NEAR = 3.0     # an outfit's own skin this close to a point of the body is 
 BARE_BELOW = 0.5    # a region less covered than this is bare
 CHUNK = 1500        # triangles tested at once
 GENITAL_SLOT = 52
+HANGS = 0.05        # below the crotch a skirt stops more of the rays than this, however open it is; a leotard none
 ROOM = (0.2, 0.02)  # how much may stick out in front of a skirt, hanging a little forward and straight down
 
 
@@ -78,14 +79,25 @@ def _mens_hole() -> np.ndarray:
     return np.stack([across.ravel(), ahead.ravel(), np.full(across.size, 62.5)], axis=1)
 
 
-def _crotch(positions: np.ndarray) -> np.ndarray:
-    """Points just under a woman's body, between her legs."""
+def _between_thighs(positions: np.ndarray) -> np.ndarray:
+    """Points just under a woman's body, between her legs: on the thighs, if those come close to each other."""
     x, y, z = positions.T
     middle = positions[(abs(x) < 1.5) & (y > -2) & (y < 5) & (z > 55) & (z < 75)]
     if not len(middle):
         return _mens_hole()
     lowest = middle[middle[:, 2] < middle[:, 2].min() + 3]
     return lowest[np.linspace(0, len(lowest) - 1, min(len(lowest), POINTS)).astype(int)] - (0, 0, 0.5)
+
+
+def _crotch(positions: np.ndarray, normals: np.ndarray) -> np.ndarray:
+    """Points of a woman's body between her legs where the skin faces down, from just inside: what fits
+    tightly ends there, above the points between her thighs."""
+    x, y, z = positions.T
+    down = (abs(y) < 5) & (z > 55) & (z < 75) & (normals[:, 2] < -0.5)
+    found = next((points for side in (1, 2.5) if len(points := positions[down & (abs(x) < side)])), None)
+    if found is None:
+        return _mens_hole()
+    return found[np.linspace(0, len(found) - 1, min(len(found), POINTS)).astype(int)] + (0, 0, 0.3)
 
 
 def _needed(angle: float) -> np.ndarray:
@@ -117,7 +129,13 @@ class Body:
         self.tips = _tips(body.positions)
         self.rays = {name: self._rays(name, points, body.positions, _normals(body.positions, body.triangles))
                      for name, points in _regions(body, shapes, self.tips).items()}
-        self.below = _from_below(_crotch(body.positions))
+        crotch = _crotch(body.positions, _normals(body.positions, body.triangles))
+        self.below = _from_below(_between_thighs(body.positions))
+        self.crotch = _from_below(crotch)
+        # All around, a little lower: a skirt hangs there, a leotard does not.
+        turn = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+        self.around = _cast(np.array([(0, 0, np.median(crotch[:, 2]) - down) for down in (2, 3, 4)]),
+                            *zip(np.cos(turn), np.sin(turn), np.zeros(16)))
 
     @staticmethod
     def _rays(name: str, points: np.ndarray, positions: np.ndarray, normals: np.ndarray) -> Rays:
@@ -239,6 +257,7 @@ def groin(body: Body, meshes: list[bytes], man: bool) -> str:
     bare      it shows from the front
     skirt     it does not, but it is open from below, with room for the genitals behind the cloth
     tight     the same without the room: they would stick out in front
+    lined     something like a skirt, with something under it that covers (women only)
     covered   nothing shows, or no body is drawn there
 
     Men and women share one skeleton, so the rest pose of the female body does. This is about people
@@ -246,12 +265,15 @@ def groin(body: Body, meshes: list[bytes], man: bool) -> str:
     TNG hides them with, so parts marked for it are not drawn: the briefs many outfits have under a
     skirt.
     """
-    rays = {"groin": MENS_RAYS, "below": MENS_BELOW} if man else {"groin": body.rays["groin"], "below": body.below}
+    rays = {"groin": MENS_RAYS, "below": MENS_BELOW} if man else {
+        "groin": body.rays["groin"], "below": body.below, "crotch": body.crotch, "around": body.around}
     seen = look(body, meshes, rays, GENITAL_SLOT)
     if seen.measured.covered["groin"] < BARE_BELOW:
         return "bare"
     if seen.measured.covered["below"] >= BARE_BELOW:
         return "covered"
+    if not man and seen.measured.covered["crotch"] >= BARE_BELOW:
+        return "lined" if seen.measured.cloth["around"] > HANGS else "covered"
     corners = np.concatenate([s.positions[s.triangles] for s in seen.cloth]).astype(np.float32)
     box = corners.min(axis=1), corners.max(axis=1)
     for (ahead, behind), room in zip(HANGING, ROOM):

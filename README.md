@@ -207,7 +207,7 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 | It leaves bare | AND | SLA |
 |---|---|---|
 | nothing | none needed | none needed |
-| chest, groin and butt | `AND_EffectivelyNaked` | `EroticArmor` |
+| chest, groin and butt | `AND_EffectivelyNaked` (`AND_Bra_NoCover` and `AND_ArmorBottom_NoCover` for an open bra) | `EroticArmor` |
 | chest and groin | `AND_ArmorTop_NoCover`, `AND_ArmorBottom_NoCover`, `AND_AssCurtain` | `EroticArmor` |
 | chest | `AND_ArmorTop_NoCover` (`AND_Bra_NoCover` for an open bra) and what covers below | `SLA_ArmorHalfNaked` |
 | groin | what covers the chest and `AND_ArmorBottom_NoCover`, with `AND_AssCurtain` if the butt is covered | `SLA_ArmorHalfNaked` |
@@ -215,9 +215,11 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 
 "What covers" is `AND_ArmorTop` or `AND_Bra` above, and `AND_ArmorBottom`, `AND_Underwear` or
 `AND_Thong` below. An outfit that covers the chest and leaves butt and belly bare gets
-`SLA_ArmorHalfNakedBikini` instead of `SLA_ArmorHalfNaked`. Bras, panties and skirts in other slots
-get their AND keyword when they belong to such an outfit (same plugin), so a bikini worn whole
-counts as covering what it covers. Only keywords that exist in your load order are written.
+`SLA_ArmorHalfNakedBikini` instead of `SLA_ArmorHalfNaked`, and a leotard or bathing suit, which covers
+chest, belly and groin but not the butt and the thighs, gets `SLA_ArmorLewdLeotard`. Bras, panties and
+skirts in other slots get their AND keyword when they belong to such an outfit (same plugin), so a
+bikini worn whole counts as covering what it covers. Only keywords that exist in your load order are
+written.
 
 And, for the kind of clothes and the two body mods:
 
@@ -227,11 +229,11 @@ And, for the kind of clothes and the two body mods:
 | a separate thong, a separate bra (not restraints) | `SLA_ThongT`, `SLA_Brabikini` |
 | the groin is bare on women and men | `TNG_Revealing`, `SOS_Revealing` |
 | the groin is bare on women, and men get trousers or a loincloth | `TNG_RevealingOnlyWomen`, and `SOS_Revealing` if TNG is installed too |
-| a skirt that is open from below | `TNG_Revealing`, or `TNG_RevealingOnlyWomen` or `TNG_RevealingOnlyMen` if it is one only on women or men |
+| a skirt that is open from below, with nothing under it | `TNG_Revealing`, or `TNG_RevealingOnlyWomen` or `TNG_RevealingOnlyMen` if it is one only on women or men |
 | a separate piece that covers the groin under such an outfit | `TNG_Covering` |
 
-The three SLA keywords in that table come from Baka's version of SexLab Aroused, and are written
-only if yours has them. SOS has one keyword for both sexes: without TNG's keyword beside it, it
+The three SLA keywords in that table and the one for leotards come from Baka's version of SexLab
+Aroused, and are written only if yours has them; without it a leotard gets `SLA_ArmorHalfNaked`. SOS has one keyword for both sexes: without TNG's keyword beside it, it
 would show a man through his trousers, so such an outfit gets it only together with TNG's.
 
 A man's body has a hole where TNG attaches the genitals. Under an outfit that counts as covering, TNG

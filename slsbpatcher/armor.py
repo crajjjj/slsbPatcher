@@ -69,6 +69,7 @@ MEASURED = {
     SLA: (("EroticArmor", "chest and groin are bare"),
           ("SLA_ArmorHalfNaked", "chest, groin or butt is bare"),
           ("SLA_ArmorHalfNakedBikini", "covers the chest, not the belly and the butt"),
+          ("SLA_ArmorLewdLeotard", "a leotard: covers chest, belly and groin, not the butt and the thighs"),
           ("SLA_KillerHeels", "shoes with high heels"),
           ("SLA_ThongT", "a separate thong"),
           ("SLA_Brabikini", "a separate bra")),
@@ -105,17 +106,20 @@ _TNG = frozenset(name.lower() for name in (*TNG_KEYWORDS, "TNG_Ignored"))
 _SOS = frozenset(name.lower() for name in (*SOS_KEYWORDS, "SOS_Genitals"))
 # Of these an item has one: a keyword picked by hand takes the place of the measured one.
 ONE_OF = (frozenset(name.lower() for name in tng.STATUS),
-          frozenset(("eroticarmor", "sla_armorhalfnaked", "sla_armorhalfnakedbikini")),
+          frozenset(("eroticarmor", "sla_armorhalfnaked", "sla_armorhalfnakedbikini", "sla_armorlewdleotard")),
           frozenset(("sos_revealing", "sos_concealing")),
           *(frozenset((f"exposed{part}".lower(), f"covered{part}".lower())) for part in EXPOSURE.values()))
+LEOTARD = "sla_armorlewdleotard"
 HEELS = frozenset(("sla_killerheels", "sla_bootsheels"))
 HEEL = 3.5          # shoes that lift the wearer this much are high heels; trainers do up to about 1
 NARROW = 0.1        # a thong covers less of the butt than this; small panties cover little more
 CUPS = 0.75         # a bra covers this much of the breasts; a strap across them does not
-CACHE_VERSION, CACHE_SIZE = 4, 40000
+CACHE_VERSION, CACHE_SIZE = 5, 40000
 # What an outfit does with the groin (coverage.groin), in words.
 GROIN = {"bare": "bare", "covered": "covered", "skirt": "covered, but open from below",
-         "tight": "covered, but open from below; male genitals would stick out in front"}
+         "tight": "covered, but open from below; male genitals would stick out in front",
+         "lined": "covered, also under the skirt"}
+SKIRTS = ("skirt", "tight", "lined")
 
 
 # ------------------------------------------------------------------------------ the load order
@@ -343,6 +347,13 @@ class Outfit:
         """Covers what a skirt covers, and not the thighs."""
         return self.open("thighs") and not self.open("groin") and not self.open("butt")
 
+    @property
+    def leotard(self) -> bool:
+        """Covers the front down to the groin and leaves the butt and the legs bare, like a bathing suit.
+        Not a skirt with nothing behind, and not a restraint of that cut."""
+        return (not self.loose and not self.device and self.women not in SKIRTS and self.open("butt", "thighs")
+                and not any(self.open(region) for region in ("chest", "belly", "waist", "groin")))
+
 
 @dataclass
 class Scan:
@@ -460,7 +471,8 @@ def scan(inputs: list[Path]) -> Scan:
         meter.measure_men([o for o in open_to if found.has(TNG) and not o.tagged(TNG)
                            or found.has(SOS) and not o.tagged(SOS) and "groin" in o.bare()])
         meter.measure_women([o for o in found.outfits if o.measured and "groin" not in o.bare() and (
-            found.has(TNG) and not o.tagged(TNG) and not o.genital_slot or found.has(ORF) and not o.tagged(ORF) and o.short)])
+            found.has(TNG) and not o.tagged(TNG) and not o.genital_slot or found.has(ORF) and not o.tagged(ORF) and o.short
+            or found.has(SLA) and not o.tagged(SLA) and o.leotard)])
         found.open_groin = {o.armor.key[1] for o in found.outfits if "groin" in o.bare() and tng_keywords(o, found)
                             } if found.has(TNG) else set()
         # AND adds up everything worn. Once a bikini top says it leaves the bottom bare, the panties
@@ -803,11 +815,11 @@ def and_keywords(outfit: Outfit) -> list[str]:
     covered, bare = outfit.measured.covered, outfit.bare()
     if not bare:
         return []
-    if len(bare) == 3:
-        return ["AND_EffectivelyNaked"]
     top = _top(covered)
     if "chest" in bare:  # a bra with an opening is still a bra to AND, one that does not cover
         cups = top == ["AND_Bra"] and covered["breasts"] >= BARE_BELOW
+        if len(bare) == 3 and not cups:
+            return ["AND_EffectivelyNaked"]
         top = ["AND_Bra_NoCover" if cups else "AND_ArmorTop_NoCover"]
     if "groin" not in bare:
         return top + _bottom(covered)
@@ -826,8 +838,10 @@ def _bottom(covered: dict[str, float]) -> list[str]:
     return ["AND_Underwear" if covered["thighs"] < 0.3 and covered["belly"] < BARE_BELOW else "AND_ArmorBottom"]
 
 
-def sla_keywords(outfit: Outfit) -> list[str]:
-    """SLA takes one keyword per outfit: EroticArmor counts as naked, the other two as nearly so."""
+def sla_keywords(outfit: Outfit, leotards: bool = False) -> list[str]:
+    """One keyword per outfit: EroticArmor counts as naked, the others as nearly so. Mods that ask for
+    several take the first they find, so a leotard is not called half naked beside it. `leotards` is
+    whether there is a keyword for them: only Baka's version of SLA has it."""
     if not outfit.measured or outfit.loose:
         return []
     bare = outfit.bare()
@@ -837,7 +851,7 @@ def sla_keywords(outfit: Outfit) -> list[str]:
         return ["EroticArmor"]
     if "chest" not in bare and "butt" in bare and outfit.measured.covered["belly"] < BARE_BELOW:
         return ["SLA_ArmorHalfNakedBikini"]
-    return ["SLA_ArmorHalfNaked"]
+    return ["SLA_ArmorLewdLeotard" if leotards and outfit.leotard else "SLA_ArmorHalfNaked"]
 
 
 def baka_keywords(outfit: Outfit) -> list[str]:
@@ -906,7 +920,7 @@ def orf_keywords(outfit: Outfit) -> list[str]:
         out.append("ORF_NearlyNaked")
     if outfit.open("cleavage") and not outfit.open("chest"):
         out.append("ORF_Cleavage")
-    if outfit.short and outfit.women in ("skirt", "tight"):
+    if outfit.short and outfit.women in SKIRTS:
         out.append("ORF_ShortSkirt")
     return [name for name in out if not outfit.has(name.lower())]
 
@@ -925,7 +939,7 @@ def decide(outfit: Outfit, found: Scan, options: Options) -> list[str]:
     if found.has(AND) and not outfit.tagged(AND):
         out += and_keywords(outfit)
     if found.has(SLA) and not outfit.tagged(SLA):
-        out += sla_keywords(outfit)
+        out += sla_keywords(outfit, LEOTARD in found.keywords and LEOTARD not in unwanted | withheld)
     if found.has(SLA):
         out += baka_keywords(outfit)
     revealing = [name.lower() for name in tng_keywords(outfit, found) if name.lower() not in withheld] if found.has(TNG) else []
@@ -953,11 +967,12 @@ def pick(outfit: Outfit, found: Scan, options: Options, keyword: str, on: bool) 
             if keyword.lower() in group:
                 hand = {name: value for name, value in hand.items() if not (value and name.lower() in group)}
     options.by_hand.pop(outfit.key, None)
-    measured = decide(outfit, found, options)
-    if on != (keyword.lower() in {name.lower() for name in measured}):
+    measured = set(decide(outfit, found, options))
+    options.by_hand[outfit.key] = hand  # with one keyword off, another may have taken its place
+    if on != (keyword.lower() in {name.lower() for name in decide(outfit, found, options)}):
         hand[keyword] = on
-    if hand:
-        options.by_hand[outfit.key] = hand
+    if set(decide(outfit, found, options)) == measured:
+        del options.by_hand[outfit.key]
 
 
 def execute(options: Options, found: Scan | None = None) -> Outcome:
