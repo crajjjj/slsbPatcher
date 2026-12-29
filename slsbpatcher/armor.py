@@ -51,6 +51,14 @@ UBE = "ube_allrace.esp"  # the plugin with UBE's races, which wear only what is 
 BODIES = ("meshes/actors/", *(f"meshes/!ube/{folder}/" for folder in ("actors", "body", "feet", "hands", "sos_addon")))
 # Head, hair, hands, neck, feet, shield, tail, face, back: a piece in only these is no bra or panties.
 AWAY = frozenset({30, 31, *range(33, 46), 47, 55})
+# What a slot is for. Up to 43 the game says so itself; from 44 on it is the custom modders agreed on
+# (the Creation Kit wiki's list), which a mod may ignore: Devious Devices wears its corsets in 58.
+SLOT_NAMES = {30: N_("head"), 31: N_("hair"), 32: N_("body"), 33: N_("hands"), 34: N_("forearms"), 35: N_("amulet"),
+              36: N_("ring"), 37: N_("feet"), 38: N_("calves"), 39: N_("shield"), 40: N_("tail"), 41: N_("long hair"),
+              42: N_("circlet"), 43: N_("ears"), 44: N_("face"), 45: N_("neck"), 46: N_("chest"), 47: N_("back"),
+              48: N_("misc"), 49: N_("pelvis"), 50: N_("severed head"), 51: N_("decapitation"), 52: N_("pelvis, under"),
+              53: N_("legs"), 54: N_("legs, under"), 55: N_("face, jewelry"), 56: N_("chest, under"), 57: N_("shoulders"),
+              58: N_("arms, under"), 59: N_("arms"), 60: N_("misc"), 61: N_("effects")}
 # Never tagged, whatever the mesh shows: these keywords drive sexual content.
 MINOR = re.compile(r"[Cc]hild|CHILD|[Tt]eenage|TEENAGE|(?<![A-Za-z])[Tt]eens?(?![a-z])|(?<=[a-z])Teen(?![a-z])|"
                    r"[Tt]oddler|[Ll]oli|[Ss]hota|(?<![A-Za-z])[Kk]ids?(?![a-z])|[Uu]nderage")
@@ -910,7 +918,8 @@ def shows(outfit: Outfit, tr=None) -> str:
     if outfit.heel:
         return _say("heels, %(height)g high", tr, height=outfit.heel)
     if not outfit.measured or outfit.note:
-        return _word(outfit.note, tr) or _say("not measured", tr)
+        # A piece that no installed mod asks about is left out of the scan: nothing went wrong with it.
+        return _word(outfit.note, tr) or (_say("a separate piece, not measured", tr) if outfit.loose else _say("not measured", tr))
     if outfit.loose:
         covers = [region for region in ("chest", "belly", "waist", "groin", "butt") if outfit.shares[region] >= BARE_BELOW]
         return _say("a separate piece", tr) + (_say(", covers %(regions)s", tr, regions=_and(covers, tr)) if covers else "")
@@ -953,6 +962,49 @@ def hair_words(outfit: Outfit, tr=None) -> str:
     words = (_say("Cloth lies where pubic hair grows.", tr), _say("Cloth lies where armpit hair grows.", tr))
     return " ".join(text for text, where, name, bare in zip(words, coverage.HAIRS, (PUBIS, ARMPITS), _bare_for_hair(outfit))
                     if bare and outfit.in_hair(where) and not outfit.has(name.lower()))
+
+
+def hidden_hair_words(outfit: Outfit, tr=None, given=()) -> str:
+    """Why a piece in one of SPH's slots is not called revealing: it covers the place, as panties and
+    a chastity belt do, so the hair belongs under it. A sentence for the pubis, one for the armpits,
+    and none for a place whose keyword the piece has or is `given` by hand: there the hair shows."""
+    if not outfit.loose or not outfit.measured:
+        return ""
+    shown = {name.lower() for name in (*outfit.tags, *given)}
+    words = (_say("This piece covers the groin, so Skyrim Pubic Hair hides its hair under it.", tr),
+             _say("This piece covers the armpits, so Skyrim Pubic Hair hides its hair under it.", tr))
+    places = ((PUBIS_SLOTS, "groin", PUBIS), (ARMPIT_SLOTS, "armpits", ARMPITS))
+    return " ".join(text for text, (slots, region, name) in zip(words, places)
+                    if outfit.armor.slots & slots and outfit.measured.cloth[region] >= BARE_BELOW and name.lower() not in shown)
+
+
+def slot_words(outfit: Outfit, tr=None) -> str:
+    """The slots an item is worn in, each with what it is for: what a mod that goes by slots sees of it."""
+    names = [f"{slot} ({_word(SLOT_NAMES[slot], tr)})" for slot in sorted(outfit.armor.slots)]
+    if len(names) == 1:
+        return _say("slot %(slots)s", tr, slots=names[0])
+    return _say("slots %(slots)s", tr, slots=_and(names, tr)) if names else _say("no slot", tr)
+
+
+def away_words(outfit: Outfit, found: Scan, tr=None) -> str:
+    """Why a collar, gloves or flat shoes get nothing: no region that is measured lies under them. Where
+    another reason is on record, the note, that one is the answer."""
+    slots = outfit.armor.slots
+    heels = found.has(SLA) and "sla_killerheels" in found.keywords  # the one keyword such a piece can get
+    if not outfit.loose or outfit.note or not slots or slots - AWAY or heels and outfit.heel >= HEEL:
+        return ""
+    if heels:
+        return _say("Worn away from the torso: such a piece gets no keyword, except shoes with high heels.", tr)
+    return _say("Worn away from the torso: such a piece gets no keyword.", tr)
+
+
+def sph_slot_words(outfit: Outfit, tr=None) -> str:
+    """Why a piece worn on the body gets no keyword of Skyrim Pubic Hair whatever it leaves bare: SPH
+    asks what is worn in the slots of PUBIS_SLOTS and ARMPIT_SLOTS, and in no other."""
+    slots = outfit.armor.slots
+    if not outfit.loose or outfit.note or outfit.tagged(SPH) or not slots - AWAY or slots & (PUBIS_SLOTS | ARMPIT_SLOTS):
+        return ""
+    return _say("Skyrim Pubic Hair looks only at slots 32, 49, 52, 56, 59 and 61: this piece never hides its hair.", tr)
 
 
 def skirt_words(outfit: Outfit, tr=None) -> str:

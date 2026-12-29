@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: slsbPatcher 0.4.5\n"
+"Project-Id-Version: slsbPatcher 0.4.6\n"
 "Language: en\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -31,17 +31,17 @@ msgstr ""
 msgid " (started from MO2)"
 msgstr ""
 
-#: slsbpatcher/armor.py:935
+#: slsbpatcher/armor.py:944
 #, python-format
 msgid " and "
 msgstr ""
 
-#: slsbpatcher/armor.py:924
+#: slsbpatcher/armor.py:933
 #, python-format
 msgid " on men"
 msgstr ""
 
-#: slsbpatcher/armor.py:924
+#: slsbpatcher/armor.py:933
 #, python-format
 msgid " on women"
 msgstr ""
@@ -96,12 +96,12 @@ msgid ""
 "Log: %(log)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:1189
+#: slsbpatcher/armor.py:1241
 #, python-format
 msgid "%(item)s: %(note)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:1198
+#: slsbpatcher/armor.py:1250
 #, python-format
 msgid "%(item)s: KID cannot read that plugin name, and the item has no EditorID to use instead"
 msgstr ""
@@ -205,14 +205,14 @@ msgid_plural "%(n)d scenes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: slsbpatcher/armorgui.py:668
+#: slsbpatcher/armorgui.py:673
 #, python-format
 msgid "%(n)d see-through part"
 msgid_plural "%(n)d see-through parts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: slsbpatcher/armor.py:574
+#: slsbpatcher/armor.py:582
 #, python-format
 msgid "%(names)s and %(count)d more"
 msgstr ""
@@ -242,7 +242,7 @@ msgstr ""
 msgid "%(out)s is not empty and is not an slsbPatcher output; pick another output folder, or an empty mod in MO2 (Executables, slsbPatcher, \"Create files in mod instead of overwrite\")"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:667
+#: slsbpatcher/armorgui.py:672
 #, python-format
 msgid "%(parts)s not drawn."
 msgstr ""
@@ -275,7 +275,7 @@ msgid ""
 "Change the output folder in Menu > Options."
 msgstr ""
 
-#: slsbpatcher/armor.py:926
+#: slsbpatcher/armor.py:935
 #, python-format
 msgid "%(regions)s bare"
 msgstr ""
@@ -323,7 +323,8 @@ msgstr ""
 msgid "%(why)s; has %(keywords)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:935
+#: slsbpatcher/armor.py:944
+#: slsbpatcher/armorgui.py:655
 #: slsbpatcher/gui.py:114
 #, python-format
 msgid ", "
@@ -354,12 +355,12 @@ msgstr ""
 msgid ", and its project"
 msgstr ""
 
-#: slsbpatcher/armor.py:916
+#: slsbpatcher/armor.py:925
 #, python-format
 msgid ", covers %(regions)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:923
+#: slsbpatcher/armor.py:932
 #, python-format
 msgid ", not %(regions)s"
 msgstr ""
@@ -374,7 +375,7 @@ msgstr ""
 msgid "; "
 msgstr ""
 
-#: slsbpatcher/armor.py:918
+#: slsbpatcher/armor.py:927
 #, python-format
 msgid "; a short skirt"
 msgstr ""
@@ -384,7 +385,7 @@ msgstr ""
 msgid "; drops %(scenes)s not in the SLAL json"
 msgstr ""
 
-#: slsbpatcher/armor.py:924
+#: slsbpatcher/armor.py:933
 #, python-format
 msgid "; open from below"
 msgstr ""
@@ -394,7 +395,7 @@ msgstr ""
 msgid "; showing %(shown)d of %(total)d, search for more"
 msgstr ""
 
-#: slsbpatcher/armor.py:75
+#: slsbpatcher/armor.py:83
 #, python-format
 msgid "a bra that leaves the chest bare"
 msgstr ""
@@ -409,82 +410,87 @@ msgstr ""
 msgid "A folder of SLATE action logs"
 msgstr ""
 
-#: slsbpatcher/armor.py:89
+#: slsbpatcher/armor.py:97
 #, python-format
 msgid "a leotard: covers chest, belly and groin, not the butt and the thighs"
 msgstr ""
 
-#: slsbpatcher/armor.py:92
+#: slsbpatcher/armor.py:100
 #, python-format
 msgid "a separate bra"
 msgstr ""
 
-#: slsbpatcher/armor.py:916
+#: slsbpatcher/armor.py:925
 #, python-format
 msgid "a separate piece"
 msgstr ""
 
-#: slsbpatcher/armor.py:108
+#: slsbpatcher/armor.py:116
 #, python-format
 msgid "a separate piece that covers the belly"
 msgstr ""
 
-#: slsbpatcher/armor.py:107
+#: slsbpatcher/armor.py:115
 #, python-format
 msgid "a separate piece that covers the chest"
 msgstr ""
 
-#: slsbpatcher/armor.py:110
+#: slsbpatcher/armor.py:118
 #, python-format
 msgid "a separate piece that covers the groin"
 msgstr ""
 
-#: slsbpatcher/armor.py:97
+#: slsbpatcher/armor.py:105
 #, python-format
 msgid "a separate piece that covers the groin under such an outfit"
 msgstr ""
 
-#: slsbpatcher/armor.py:109
+#: slsbpatcher/armor.py:117
 #, python-format
 msgid "a separate piece that covers the waist"
 msgstr ""
 
-#: slsbpatcher/armor.py:91
+#: slsbpatcher/armor.py:922
+#, python-format
+msgid "a separate piece, not measured"
+msgstr ""
+
+#: slsbpatcher/armor.py:99
 #, python-format
 msgid "a separate thong"
 msgstr ""
 
-#: slsbpatcher/armor.py:93
+#: slsbpatcher/armor.py:101
 #, python-format
 msgid "a short skirt"
 msgstr ""
 
-#: slsbpatcher/armor.py:83
+#: slsbpatcher/armor.py:91
 #, python-format
 msgid "a short skirt, for its back"
 msgstr ""
 
-#: slsbpatcher/armor.py:82
+#: slsbpatcher/armor.py:90
 #, python-format
 msgid "a short skirt, for its front"
 msgstr ""
 
-#: slsbpatcher/armor.py:81
+#: slsbpatcher/armor.py:89
 #, python-format
 msgid "a short skirt: covers groin and butt, and the thighs show below it"
 msgstr ""
 
-#: slsbpatcher/armor.py:114
+#: slsbpatcher/armor.py:122
 #, python-format
 msgid "a skirt that leaves the thighs bare"
 msgstr ""
 
-#: slsbpatcher/armor.py:85
+#: slsbpatcher/armor.py:93
 #, python-format
 msgid "a very short skirt, for its back"
 msgstr ""
 
-#: slsbpatcher/armor.py:84
+#: slsbpatcher/armor.py:92
 #, python-format
 msgid "a very short skirt, for its front"
 msgstr ""
@@ -521,7 +527,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: slsbpatcher/armor.py:926
+#: slsbpatcher/armor.py:935
 #, python-format
 msgid "all bare"
 msgstr ""
@@ -539,6 +545,11 @@ msgstr ""
 #: slsbpatcher/cli.py:58
 #, python-format
 msgid "also pack the output folder into a .zip beside it"
+msgstr ""
+
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "amulet"
 msgstr ""
 
 #: slsbpatcher/gui.py:1280
@@ -607,7 +618,18 @@ msgstr ""
 msgid "armpits"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:699
+#: slsbpatcher/armor.py:61
+#, python-format
+msgid "arms"
+msgstr ""
+
+#: slsbpatcher/armor.py:61
+#, python-format
+msgid "arms, under"
+msgstr ""
+
+#: slsbpatcher/armor.py:58
+#: slsbpatcher/armorgui.py:704
 #: slsbpatcher/coverage.py:27
 #, python-format
 msgid "back"
@@ -618,7 +640,7 @@ msgstr ""
 msgid "Back to what was measured"
 msgstr ""
 
-#: slsbpatcher/armor.py:151
+#: slsbpatcher/armor.py:159
 #, python-format
 msgid "bare"
 msgstr ""
@@ -626,6 +648,11 @@ msgstr ""
 #: slsbpatcher/coverage.py:27
 #, python-format
 msgid "belly"
+msgstr ""
+
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "body"
 msgstr ""
 
 #: slsbpatcher/gui.py:1360
@@ -679,6 +706,11 @@ msgstr ""
 msgid "By plugin"
 msgstr ""
 
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "calves"
+msgstr ""
+
 #: slsbpatcher/armorgui.py:509
 #: slsbpatcher/gui.py:1377
 #: slsbpatcher/gui.py:1557
@@ -686,12 +718,12 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: slsbpatcher/armor.py:831
+#: slsbpatcher/armor.py:839
 #, python-format
 msgid "cannot be measured, %(error)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:478
+#: slsbpatcher/armor.py:486
 #, python-format
 msgid "cannot read KID file %(name)s: %(error)s"
 msgstr ""
@@ -701,35 +733,46 @@ msgstr ""
 msgid "Changes"
 msgstr ""
 
+#: slsbpatcher/armor.py:58
 #: slsbpatcher/coverage.py:27
 #, python-format
 msgid "chest"
 msgstr ""
 
-#: slsbpatcher/armor.py:86
+#: slsbpatcher/armor.py:94
 #, python-format
 msgid "chest and groin are bare"
 msgstr ""
 
-#: slsbpatcher/armor.py:112
+#: slsbpatcher/armor.py:120
 #, python-format
 msgid "chest and groin are bare, or butt, belly and thighs"
 msgstr ""
 
-#: slsbpatcher/armor.py:71
+#: slsbpatcher/armor.py:79
 #, python-format
 msgid "chest, groin and butt are bare"
 msgstr ""
 
-#: slsbpatcher/armor.py:87
-#: slsbpatcher/armor.py:111
+#: slsbpatcher/armor.py:95
+#: slsbpatcher/armor.py:119
 #, python-format
 msgid "chest, groin or butt is bare"
+msgstr ""
+
+#: slsbpatcher/armor.py:60
+#, python-format
+msgid "chest, under"
 msgstr ""
 
 #: slsbpatcher/gui.py:613
 #, python-format
 msgid "Choose animations..."
+msgstr ""
+
+#: slsbpatcher/armor.py:58
+#, python-format
+msgid "circlet"
 msgstr ""
 
 #: slsbpatcher/coverage.py:27
@@ -749,12 +792,12 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: slsbpatcher/armor.py:953
+#: slsbpatcher/armor.py:962
 #, python-format
 msgid "Cloth lies where armpit hair grows."
 msgstr ""
 
-#: slsbpatcher/armor.py:953
+#: slsbpatcher/armor.py:962
 #, python-format
 msgid "Cloth lies where pubic hair grows."
 msgstr ""
@@ -784,64 +827,69 @@ msgstr ""
 msgid "Copy %(id)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:151
+#: slsbpatcher/armor.py:159
 #, python-format
 msgid "covered"
 msgstr ""
 
-#: slsbpatcher/armor.py:153
+#: slsbpatcher/armor.py:161
 #, python-format
 msgid "covered, also under the skirt"
 msgstr ""
 
-#: slsbpatcher/armor.py:151
+#: slsbpatcher/armor.py:159
 #, python-format
 msgid "covered, but open from below"
 msgstr ""
 
-#: slsbpatcher/armor.py:152
+#: slsbpatcher/armor.py:160
 #, python-format
 msgid "covered, but open from below; male genitals would stick out in front"
 msgstr ""
 
-#: slsbpatcher/armor.py:923
+#: slsbpatcher/armor.py:932
 #, python-format
 msgid "covers chest, groin and butt"
 msgstr ""
 
-#: slsbpatcher/armor.py:76
+#: slsbpatcher/armor.py:84
 #, python-format
 msgid "covers groin and butt"
 msgstr ""
 
-#: slsbpatcher/armor.py:77
+#: slsbpatcher/armor.py:85
 #, python-format
 msgid "covers groin and butt, not the thighs and the belly; or is worn under a short skirt"
 msgstr ""
 
-#: slsbpatcher/armor.py:72
+#: slsbpatcher/armor.py:80
 #, python-format
 msgid "covers the chest"
 msgstr ""
 
-#: slsbpatcher/armor.py:113
+#: slsbpatcher/armor.py:121
 #, python-format
 msgid "covers the chest, but not between the breasts"
 msgstr ""
 
-#: slsbpatcher/armor.py:73
+#: slsbpatcher/armor.py:81
 #, python-format
 msgid "covers the chest, not the belly and the back"
 msgstr ""
 
-#: slsbpatcher/armor.py:88
+#: slsbpatcher/armor.py:96
 #, python-format
 msgid "covers the chest, not the belly and the butt"
 msgstr ""
 
-#: slsbpatcher/armor.py:78
+#: slsbpatcher/armor.py:86
 #, python-format
 msgid "covers the groin, not the butt"
+msgstr ""
+
+#: slsbpatcher/armor.py:59
+#, python-format
+msgid "decapitation"
 msgstr ""
 
 #: slsbpatcher/armorgui.py:71
@@ -866,7 +914,7 @@ msgstr ""
 msgid "Done. Run again"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:664
+#: slsbpatcher/armorgui.py:669
 #, python-format
 msgid "Dots: where it was measured. Green is covered, red is bare. Drag to turn and tilt."
 msgstr ""
@@ -874,6 +922,16 @@ msgstr ""
 #: slsbpatcher/gui.py:1320
 #, python-format
 msgid "Earlier conversions to keep the pack hash and ids from (folders of *.slsb.json; installed ones are found by themselves):"
+msgstr ""
+
+#: slsbpatcher/armor.py:58
+#, python-format
+msgid "ears"
+msgstr ""
+
+#: slsbpatcher/armor.py:61
+#, python-format
+msgid "effects"
 msgstr ""
 
 #: slsbpatcher/gui.py:504
@@ -931,9 +989,24 @@ msgstr ""
 msgid "extra SLATE action log file or folder (e.g. Hentairim tag logs); repeatable. Logs installed under SKSE/Plugins/SLATE are always read."
 msgstr ""
 
+#: slsbpatcher/armor.py:58
+#, python-format
+msgid "face"
+msgstr ""
+
+#: slsbpatcher/armor.py:60
+#, python-format
+msgid "face, jewelry"
+msgstr ""
+
 #: slsbpatcher/gui.py:1102
 #, python-format
 msgid "Failed: %(error)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "feet"
 msgstr ""
 
 #: slsbpatcher/gui.py:1354
@@ -956,22 +1029,27 @@ msgstr ""
 msgid "folder of *.slsb.json from an earlier conversion, to keep its pack hash and scene ids"
 msgstr ""
 
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "forearms"
+msgstr ""
+
 #: slsbpatcher/gui.py:320
 #, python-format
 msgid "From"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:700
+#: slsbpatcher/armorgui.py:705
 #, python-format
 msgid "from above"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:700
+#: slsbpatcher/armorgui.py:705
 #, python-format
 msgid "from below"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:699
+#: slsbpatcher/armorgui.py:704
 #, python-format
 msgid "front"
 msgstr ""
@@ -1001,6 +1079,16 @@ msgstr ""
 msgid "groin"
 msgstr ""
 
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "hair"
+msgstr ""
+
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "hands"
+msgstr ""
+
 #: slsbpatcher/gui.py:736
 #, python-format
 msgid "has a registry (patching is off)"
@@ -1016,7 +1104,12 @@ msgstr ""
 msgid "has it, from %(source)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:911
+#: slsbpatcher/armor.py:56
+#, python-format
+msgid "head"
+msgstr ""
+
+#: slsbpatcher/armor.py:919
 #, python-format
 msgid "heels, %(height)g high"
 msgstr ""
@@ -1062,7 +1155,7 @@ msgstr ""
 msgid "Items that get keywords  (%(on)d of %(total)d ticked)"
 msgstr ""
 
-#: slsbpatcher/armor.py:696
+#: slsbpatcher/armor.py:704
 #, python-format
 msgid "its mesh is not in the load order"
 msgstr ""
@@ -1078,7 +1171,7 @@ msgstr ""
 msgid "Keyword"
 msgstr ""
 
-#: slsbpatcher/armor.py:1204
+#: slsbpatcher/armor.py:1256
 #, python-format
 msgid "Keyword Item Distributor (KID) is not in the load order: without it the file does nothing"
 msgstr ""
@@ -1103,7 +1196,7 @@ msgstr ""
 msgid "Keywords ▾"
 msgstr ""
 
-#: slsbpatcher/armor.py:579
+#: slsbpatcher/armor.py:587
 #, python-format
 msgid "KID %(version)s only reads files in %(here)s, and %(count)d KID file of other mods is in %(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again"
 msgid_plural "KID %(version)s only reads files in %(here)s, and %(count)d KID files of other mods are in %(there)s, so their keywords are missing: %(names)s. %(advice)s, then run slsbPatcher again"
@@ -1183,9 +1276,19 @@ msgstr ""
 msgid "left out"
 msgstr ""
 
-#: slsbpatcher/armorgui.py:699
+#: slsbpatcher/armorgui.py:704
 #, python-format
 msgid "left side"
+msgstr ""
+
+#: slsbpatcher/armor.py:60
+#, python-format
+msgid "legs"
+msgstr ""
+
+#: slsbpatcher/armor.py:60
+#, python-format
+msgid "legs, under"
 msgstr ""
 
 #: slsbpatcher/gui.py:321
@@ -1208,7 +1311,12 @@ msgstr ""
 msgid "logs"
 msgstr ""
 
-#: slsbpatcher/armor.py:943
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "long hair"
+msgstr ""
+
+#: slsbpatcher/armor.py:952
 #, python-format
 msgid "man"
 msgstr ""
@@ -1237,6 +1345,12 @@ msgstr ""
 #: slsbpatcher/gui.py:256
 #, python-format
 msgid "Menu > Options to add your load order."
+msgstr ""
+
+#: slsbpatcher/armor.py:59
+#: slsbpatcher/armor.py:61
+#, python-format
+msgid "misc"
 msgstr ""
 
 #: slsbpatcher/gui.py:144
@@ -1276,9 +1390,14 @@ msgstr ""
 msgid "Name your load order: an MO2 profile folder, a Data folder or a folder of SLAL packs (see --help)."
 msgstr ""
 
-#: slsbpatcher/armor.py:494
+#: slsbpatcher/armor.py:502
 #, python-format
 msgid "named for a child or teenager, never tagged"
+msgstr ""
+
+#: slsbpatcher/armor.py:58
+#, python-format
+msgid "neck"
 msgstr ""
 
 #: slsbpatcher/gui.py:959
@@ -1311,7 +1430,7 @@ msgstr ""
 msgid "no changes: already in the registries, or scenes not installed"
 msgstr ""
 
-#: slsbpatcher/armor.py:675
+#: slsbpatcher/armor.py:683
 #, python-format
 msgid "no female body found (%(body)s): nothing can be measured"
 msgstr ""
@@ -1329,27 +1448,27 @@ msgstr ""
 msgid "No load order: Menu > Options."
 msgstr ""
 
-#: slsbpatcher/armor.py:468
+#: slsbpatcher/armor.py:476
 #, python-format
 msgid "no plugin with armor in the load order: pick an MO2 profile or the game's Data folder"
 msgstr ""
 
-#: slsbpatcher/armor.py:856
+#: slsbpatcher/armor.py:864
 #, python-format
 msgid "No preview: %(error)s."
 msgstr ""
 
-#: slsbpatcher/armor.py:847
+#: slsbpatcher/armor.py:855
 #, python-format
 msgid "No preview: %(note)s."
 msgstr ""
 
-#: slsbpatcher/armor.py:852
+#: slsbpatcher/armor.py:860
 #, python-format
 msgid "No preview: its mesh is not in the load order."
 msgstr ""
 
-#: slsbpatcher/armor.py:849
+#: slsbpatcher/armor.py:857
 #, python-format
 msgid "No preview: no female body was found to put it on."
 msgstr ""
@@ -1374,6 +1493,11 @@ msgstr ""
 msgid "no registry: converted%(left)s"
 msgstr ""
 
+#: slsbpatcher/armor.py:986
+#, python-format
+msgid "no slot"
+msgstr ""
+
 #: slsbpatcher/armorgui.py:211
 #, python-format
 msgid "none"
@@ -1384,7 +1508,7 @@ msgstr ""
 msgid "none found; converting needs it"
 msgstr ""
 
-#: slsbpatcher/armor.py:1207
+#: slsbpatcher/armor.py:1259
 #, python-format
 msgid "none of %(families)s is in the load order: there are no keywords to give"
 msgstr ""
@@ -1410,7 +1534,7 @@ msgstr ""
 msgid "Not measured"
 msgstr ""
 
-#: slsbpatcher/armor.py:913
+#: slsbpatcher/armor.py:922
 #, python-format
 msgid "not measured"
 msgstr ""
@@ -1488,12 +1612,12 @@ msgstr ""
 msgid "Older conversions copied SLAL offsets 1:1, without the centering and furniture markers those offsets were made for. Scenes placed any other way (by hand, or by a newer converter) are left as they are."
 msgstr ""
 
-#: slsbpatcher/armor.py:944
+#: slsbpatcher/armor.py:953
 #, python-format
 msgid "On a %(who)s the groin is %(state)s."
 msgstr ""
 
-#: slsbpatcher/armor.py:942
+#: slsbpatcher/armor.py:951
 #, python-format
 msgid "On women and men the groin is %(state)s."
 msgstr ""
@@ -1639,6 +1763,16 @@ msgstr ""
 msgid "path to scene_builder_cli.exe"
 msgstr ""
 
+#: slsbpatcher/armor.py:59
+#, python-format
+msgid "pelvis"
+msgstr ""
+
+#: slsbpatcher/armor.py:59
+#, python-format
+msgid "pelvis, under"
+msgstr ""
+
 #: slsbpatcher/gui.py:928
 #, python-format
 msgid "Placed as legacy SexLab did"
@@ -1763,7 +1897,7 @@ msgstr ""
 msgid "Restart slsbPatcher for a new language to take effect."
 msgstr ""
 
-#: slsbpatcher/armorgui.py:699
+#: slsbpatcher/armorgui.py:704
 #, python-format
 msgid "right side"
 msgstr ""
@@ -1771,6 +1905,11 @@ msgstr ""
 #: slsbpatcher/gui.py:978
 #, python-format
 msgid "right-click a pack: Re-convert adds the rest"
+msgstr ""
+
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "ring"
 msgstr ""
 
 #: slsbpatcher/armorgui.py:369
@@ -1814,14 +1953,29 @@ msgstr ""
 msgid "Scenes in the logs that are not installed (%(n)d)"
 msgstr ""
 
+#: slsbpatcher/armor.py:59
+#, python-format
+msgid "severed head"
+msgstr ""
+
 #: slsbpatcher/gui.py:567
 #, python-format
 msgid "SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD)."
 msgstr ""
 
-#: slsbpatcher/armor.py:90
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "shield"
+msgstr ""
+
+#: slsbpatcher/armor.py:98
 #, python-format
 msgid "shoes with high heels"
+msgstr ""
+
+#: slsbpatcher/armor.py:60
+#, python-format
+msgid "shoulders"
 msgstr ""
 
 #: argparse
@@ -1837,6 +1991,11 @@ msgstr ""
 #: slsbpatcher/armorgui.py:602
 #, python-format
 msgid "Sides"
+msgstr ""
+
+#: slsbpatcher/armor.py:1007
+#, python-format
+msgid "Skyrim Pubic Hair looks only at slots 32, 49, 52, 56, 59 and 61: this piece never hides its hair."
 msgstr ""
 
 #: slsbpatcher/gui.py:302
@@ -1855,6 +2014,16 @@ msgstr ""
 #: slsbpatcher/gui.py:867
 #, python-format
 msgid "SLATE action logs"
+msgstr ""
+
+#: slsbpatcher/armor.py:985
+#, python-format
+msgid "slot %(slots)s"
+msgstr ""
+
+#: slsbpatcher/armor.py:986
+#, python-format
+msgid "slots %(slots)s"
 msgstr ""
 
 #: slsbpatcher/__main__.py:13
@@ -1878,6 +2047,11 @@ msgstr ""
 msgid "Tags changed"
 msgstr ""
 
+#: slsbpatcher/armor.py:57
+#, python-format
+msgid "tail"
+msgstr ""
+
 #: slsbpatcher/armorgui.py:530
 #, python-format
 msgid "taken off by hand"
@@ -1888,12 +2062,12 @@ msgstr ""
 msgid "That folder has no file with a slate.actionlog list."
 msgstr ""
 
-#: slsbpatcher/armor.py:101
+#: slsbpatcher/armor.py:109
 #, python-format
 msgid "the armpits are bare: no sleeves, and no cloth lies where the hair grows; or a separate piece worn on the arms that leaves them so"
 msgstr ""
 
-#: slsbpatcher/armor.py:104
+#: slsbpatcher/armor.py:112
 #, python-format
 msgid "the belly is bare"
 msgstr ""
@@ -1903,40 +2077,40 @@ msgstr ""
 msgid "the bundled one: %(path)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:74
-#: slsbpatcher/armor.py:103
+#: slsbpatcher/armor.py:82
+#: slsbpatcher/armor.py:111
 #, python-format
 msgid "the chest is bare"
 msgstr ""
 
-#: slsbpatcher/armor.py:575
+#: slsbpatcher/armor.py:583
 #, python-format
 msgid "the Data folder itself"
 msgstr ""
 
-#: slsbpatcher/armor.py:671
+#: slsbpatcher/armor.py:679
 #, python-format
 msgid "the female body of %(mod)s cannot be used: %(error)s"
 msgstr ""
 
-#: slsbpatcher/armor.py:79
-#: slsbpatcher/armor.py:98
+#: slsbpatcher/armor.py:87
 #: slsbpatcher/armor.py:106
+#: slsbpatcher/armor.py:114
 #, python-format
 msgid "the groin is bare"
 msgstr ""
 
-#: slsbpatcher/armor.py:99
+#: slsbpatcher/armor.py:107
 #, python-format
 msgid "the groin is bare, or open from below under a skirt, and no cloth lies where the hair grows; or a separate piece worn there that leaves it so"
 msgstr ""
 
-#: slsbpatcher/armor.py:94
+#: slsbpatcher/armor.py:102
 #, python-format
 msgid "the groin is bare, or open from below under a skirt, on women and men"
 msgstr ""
 
-#: slsbpatcher/armor.py:80
+#: slsbpatcher/armor.py:88
 #, python-format
 msgid "the groin is bare, the butt is not"
 msgstr ""
@@ -1951,27 +2125,27 @@ msgstr ""
 msgid "the mod \"%(name)s\""
 msgstr ""
 
-#: slsbpatcher/armor.py:96
+#: slsbpatcher/armor.py:104
 #, python-format
 msgid "the same on men, but not on women"
 msgstr ""
 
-#: slsbpatcher/armor.py:95
+#: slsbpatcher/armor.py:103
 #, python-format
 msgid "the same on women, but not on men"
 msgstr ""
 
-#: slsbpatcher/armor.py:965
+#: slsbpatcher/armor.py:1017
 #, python-format
 msgid "The skirt ends %(length)d units below the crotch, with nothing under it."
 msgstr ""
 
-#: slsbpatcher/armor.py:963
+#: slsbpatcher/armor.py:1015
 #, python-format
 msgid "The skirt ends %(length)d units below the crotch, with something worn under it."
 msgstr ""
 
-#: slsbpatcher/armor.py:105
+#: slsbpatcher/armor.py:113
 #, python-format
 msgid "the waist is bare all around"
 msgstr ""
@@ -1999,6 +2173,16 @@ msgstr ""
 #: slsbpatcher/gui.py:569
 #, python-format
 msgid "This installation"
+msgstr ""
+
+#: slsbpatcher/armor.py:975
+#, python-format
+msgid "This piece covers the armpits, so Skyrim Pubic Hair hides its hair under it."
+msgstr ""
+
+#: slsbpatcher/armor.py:974
+#, python-format
+msgid "This piece covers the groin, so Skyrim Pubic Hair hides its hair under it."
 msgstr ""
 
 #: slsbpatcher/gui.py:525
@@ -2056,12 +2240,12 @@ msgstr ""
 msgid "up to date"
 msgstr ""
 
-#: slsbpatcher/armor.py:578
+#: slsbpatcher/armor.py:586
 #, python-format
 msgid "Update KID to version 5 or later"
 msgstr ""
 
-#: slsbpatcher/armor.py:577
+#: slsbpatcher/armor.py:585
 #, python-format
 msgid "Update those mods, or let powerofthree's Config Updater move the files"
 msgstr ""
@@ -2134,7 +2318,7 @@ msgstr ""
 msgid "without"
 msgstr ""
 
-#: slsbpatcher/armor.py:943
+#: slsbpatcher/armor.py:952
 #, python-format
 msgid "woman"
 msgstr ""
@@ -2142,6 +2326,16 @@ msgstr ""
 #: slsbpatcher/gui.py:1042
 #, python-format
 msgid "Working..."
+msgstr ""
+
+#: slsbpatcher/armor.py:997
+#, python-format
+msgid "Worn away from the torso: such a piece gets no keyword, except shoes with high heels."
+msgstr ""
+
+#: slsbpatcher/armor.py:998
+#, python-format
+msgid "Worn away from the torso: such a piece gets no keyword."
 msgstr ""
 
 #: slsbpatcher/cli.py:66

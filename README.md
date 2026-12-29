@@ -196,8 +196,10 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 * **You can pick the keywords of an item yourself.** [See below](#keywords-by-hand).
 * **Preview** shows the outfit you click: its mesh on a plain figure, from the front and the back,
   with a dot wherever the coverage was measured, green for covered and red for bare. Drag sideways to
-  turn it, up or down to look at it from below or above; the arrow buttons do the same. Around it are
-  the shares for each part of the body, whether the groin is open from below on women and men, and a
+  turn it, up or down to look at it from below or above; the arrow buttons do the same. Above it are
+  the item's slots and what each is for (from 44 up that is a custom, which not every mod follows),
+  and for a piece that gets nothing because of where it is worn, a sentence that says so. Around it
+  are the shares for each part of the body, whether the groin is open from below on women and men, and a
   tick box to leave the outfit alone. It works for every outfit the search box finds, not just the ones that get
   keywords. Textures are not drawn: the measurement does not see them either.
 * Right-click an item for **Open mesh**, which opens its mesh in the program you have set for
@@ -268,12 +270,15 @@ place:
 | a separate piece in slot 49, 52, 56 or 61 that leaves the groin bare: a garter belt, a bra | `SPH_Revealing_Pubis` |
 | a separate piece in slot 59 that leaves the armpits bare: a bracelet, arm rings | `SPH_Revealing_Armpits` |
 | any of these with cloth lying where that hair grows: a strap, a waistband, a high armhole | nothing |
+| a separate piece in any other slot: a harness, a corset, stockings | nothing, SPH does not look there |
 
 SPH takes the pubic hair off under whatever is worn on the body and the pelvis (slots 32, 49 and
 52), and the armpit hair under a body outfit. An item in a slot the hair itself is worn in (56 and
 61, and 59 for the armpits) keeps it away too, unless it is called revealing: then SPH moves the hair
 to its spare slot. So panties and sleeves hide it, and a garter belt, a bra or a bracelet no longer
-does. Under the arms cloth counts when it lies on the skin or when a sleeve closes the gap between
+does. What is worn in any other slot never hides the hair, whatever it covers, so it needs no
+keyword and gets none. The preview shows the slots of the piece you click and says which of these
+is the case for it. Under the arms cloth counts when it lies on the skin or when a sleeve closes the gap between
 arm and ribs: straps, wide armholes and cap sleeves are sleeveless, and so is a top that is cut close
 around the arm. A skirt counts as open only if a woman without genitals from TNG or SOS wears nothing
 under it: briefs an outfit keeps for slot 52 are drawn on her, and hide the hair. SPH also takes

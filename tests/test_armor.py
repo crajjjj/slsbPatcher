@@ -1,5 +1,6 @@
 """Offline tests of the armor page, on a made-up load order: plugins, a KID file, an archive and
 meshes, all built here. Run: py -m unittest discover tests"""
+import gc
 import json
 import os
 import shutil
@@ -415,7 +416,8 @@ def make_hair_order(data: Path) -> None:
              ("Panties", "panties", {"slots": (52,)}), ("Garter Belt", "strap", {"slots": (49,)}), ("Bra", "bra", {"slots": (56,)}),
              ("Arm Bands", "bands", {"slots": (59,)}), ("Bracelet", "strap", {"slots": (59,)}),
              ("Chains", "strap", {"slots": (49, 59)}), ("Scarf", "strap", {"slots": (45,)}),
-             ("Named Top", "tank", {}), ("Vest", "vest", {}), ("Hip Chain", "band", {"slots": (49,)}), ("Belted Suit", "belted", {})]
+             ("Named Top", "tank", {}), ("Vest", "vest", {}), ("Hip Chain", "band", {"slots": (49,)}), ("Belted Suit", "belted", {}),
+             ("Harness", "strap", {"slots": (58,)})]
     records = [arma(form_id, rf"h\{name}_1.nif") for name, form_id in addons.items()]
     records += [armo(0x02000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
     put(data, "Closet.esp", make_plugin(["Skyrim.esm", SPH_ESP], records))
@@ -1126,6 +1128,7 @@ class ArmorRunTests(LoadOrderTests):
                 mock.patch.object(gui, "_load_settings", lambda: {"out": str(out)}), \
                 mock.patch.object(gui, "_save_settings", saved.append):
             app = gui.App(root, [self.data])
+            self.addCleanup(gc.collect)  # here, not in a later test's worker thread: Tk's variables die where they were made
             root.report_callback_exception = lambda *a: failed.append(a)
 
             def wait(until):
@@ -1415,6 +1418,8 @@ class FullOrderTests(LoadOrderTests):
             return armorgui.ArmorPage.why_not(page, item)
         self.assertEqual(why(outfit["Robe"]), "nothing, a covering outfit needs none")
         self.assertEqual(why(outfit["Flats"]), "nothing; right-click to pick keywords")
+        self.assertEqual([armor.away_words(outfit[name], self.found) for name in ("Flats", "Pumps", "Robe")],
+                         ["Worn away from the torso: such a piece gets no keyword, except shoes with high heels.", "", ""])
         self.assertEqual(why(outfit["Teen Dress"]), "nothing")  # the reason is what was measured: never tagged
         # A keyword of one mod is no reason for the others: they still go by what was measured.
         self.assertEqual(why(outfit["Told Robe"]), "nothing, a covering outfit needs none; has TNG_Covering")
@@ -1503,6 +1508,7 @@ class FullOrderTests(LoadOrderTests):
         with mock.patch.object(gui, "_load_settings", lambda: {"armor_by_hand": {"0x90e~wardrobe.esp": {"Elegant": True}}}), \
                 mock.patch.object(gui, "_save_settings", saved.append), mock.patch.multiple(tkinter.Toplevel, **still):
             app = gui.App(root, [self.data])
+            self.addCleanup(gc.collect)  # here, not in a later test's worker thread: Tk's variables die where they were made
             root.report_callback_exception = lambda *a: failed.append(a)
             page = app.armor
 
@@ -1618,6 +1624,28 @@ class HairOrderTests(LoadOrderTests):
         self.assertEqual(outfit["Vest"].whole, "")  # nothing to gain from looking under it
         self.assertEqual(armor.shows(outfit["Gown"]), "covers chest, groin and butt, not armpits; open from below on women")
         self.assertFalse(outfit["Scarf"].measured)  # no slot of SPH's: nothing to measure it for
+        # A harness neither, and it is worn where somebody would ask why: the preview says which slots count.
+        self.assertEqual((outfit["Harness"].measured, armor.shows(outfit["Harness"])), (None, "a separate piece, not measured"))
+        self.assertEqual([armor.slot_words(outfit[name]) for name in ("Harness", "Robe", "Chains")],
+                         ["slot 58 (arms, under)", "slot 32 (body)", "slots 49 (pelvis) and 59 (arms)"])
+        self.assertEqual(armor.slot_words(outfit["Scarf"]), "slot 45 (neck)")
+        # And where SPH does look, a piece that covers the place says that the hair stays under it.
+        hidden = ["This piece covers the groin, so Skyrim Pubic Hair hides its hair under it.",
+                  "This piece covers the armpits, so Skyrim Pubic Hair hides its hair under it."]
+        self.assertEqual([armor.hidden_hair_words(outfit[name]) for name in ("Panties", "Arm Bands", "Garter Belt", "Harness", "Robe")],
+                         [*hidden, "", "", ""])
+        self.assertEqual(armor.hidden_hair_words(outfit["Panties"], given=["SPH_Revealing_Pubis"]), "")  # by hand: it shows
+        away = "Worn away from the torso: such a piece gets no keyword."  # no keyword for heels in this load order
+        self.assertEqual([armor.away_words(outfit[name], self.found) for name in ("Scarf", "Harness", "Garter Belt", "Robe")],
+                         [away, "", "", ""])
+        with mock.patch.object(outfit["Scarf"], "note", "its mesh is not in the load order"), \
+                mock.patch.object(outfit["Harness"], "note", "its mesh is not in the load order"):  # that is the reason then
+            self.assertEqual((armor.away_words(outfit["Scarf"], self.found), armor.sph_slot_words(outfit["Harness"])), ("", ""))
+        self.assertEqual(sorted(armor.SLOT_NAMES), list(range(30, 62)))  # every slot an armor can take
+        asked = "Skyrim Pubic Hair looks only at slots 32, 49, 52, 56, 59 and 61: this piece never hides its hair."
+        self.assertEqual(sorted(armor.PUBIS_SLOTS | armor.ARMPIT_SLOTS), [32, 49, 52, 56, 59, 61])  # as the sentence says
+        self.assertEqual([armor.sph_slot_words(outfit[name]) for name in ("Harness", "Scarf", "Garter Belt", "Bracelet", "Robe")],
+                         [asked, "", "", "", ""])  # not for a scarf, far from any hair, and not where SPH does look
         self.assertEqual(self.found.offered(armor.SPH), ["SPH_Revealing_Armpits", "SPH_Revealing_Pubis"])
         summary = armor.execute(self.options(dry_run=True), self.found).summary
         self.assertIn(f"  {armor.SPH}: 0 outfits tagged already and left as they are.", summary)
@@ -1693,6 +1721,7 @@ class HairOrderTests(LoadOrderTests):
         failed = []
         with mock.patch.object(gui, "_load_settings", dict), mock.patch.object(gui, "_save_settings", lambda _settings: None):
             app = gui.App(root, [self.data])
+            self.addCleanup(gc.collect)  # here, not in a later test's worker thread: Tk's variables die where they were made
             root.report_callback_exception = lambda *a: failed.append(a)
             page = app.armor
             try:
@@ -1704,18 +1733,27 @@ class HairOrderTests(LoadOrderTests):
                 self.assertTrue(page.outcome, app.status_var.get())
                 key = {o.name: o.key for o in page.scanned.all()}
                 said = {}
-                for name in ("Vest", "Belted Suit", "Gown"):
+                for name in ("Vest", "Belted Suit", "Gown", "Harness", "Scarf", "Panties"):
                     page.preview.key = key[name]
                     page.preview._load()
-                    said[name] = page.preview.detail.cget("text").splitlines()[1:]
+                    first, *said[name] = page.preview.detail.cget("text").splitlines()
+                    said[name].insert(0, first.partition(", ")[2])  # after the item's id: where it is worn
                     self.assertIn("armpits", page.preview.shares)  # the tenth column
             finally:
                 app._close()
         self.assertEqual(failed, [])
-        self.assertEqual(said["Vest"], ["nothing, a covering outfit needs none", "Cloth lies where armpit hair grows."])
-        self.assertEqual(said["Belted Suit"], ["all bare: SPH_Revealing_Armpits, ORF_Revealing, ORF_NearlyNaked",
+        self.assertEqual(said["Vest"], ["slot 32 (body)", "nothing, a covering outfit needs none",
+                                        "Cloth lies where armpit hair grows."])
+        self.assertEqual(said["Belted Suit"], ["slot 32 (body)", "all bare: SPH_Revealing_Armpits, ORF_Revealing, ORF_NearlyNaked",
                                                "Cloth lies where pubic hair grows."])
-        self.assertEqual(said["Gown"][1:], ["On a woman the groin is covered, but open from below."])
+        self.assertEqual(said["Gown"][2:], ["On a woman the groin is covered, but open from below."])
+        self.assertEqual(said["Panties"], ["slot 52 (pelvis, under)", "nothing; right-click to pick keywords",
+                                           "This piece covers the groin, so Skyrim Pubic Hair hides its hair under it."])
+        self.assertEqual(said["Scarf"], ["slot 45 (neck)", "nothing; right-click to pick keywords",
+                                         "Worn away from the torso: such a piece gets no keyword."])
+        self.assertEqual(said["Harness"], ["slot 58 (arms, under)", "nothing; right-click to pick keywords",
+                                           "Skyrim Pubic Hair looks only at slots 32, 49, 52, 56, 59 and 61: "
+                                           "this piece never hides its hair."])
 
     def test_measurements_are_kept(self):
         with mock.patch.object(coverage, "look", side_effect=AssertionError("measured again")):

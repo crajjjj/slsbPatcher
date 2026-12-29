@@ -650,10 +650,15 @@ class PreviewTab:
         drawn = isinstance(self.picture, preview.Picture)
         row = self.page.rows.get(self.key)
         self.title.configure(text=outfit.name if outfit else _("Preview"))
-        self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}\n" + (
+        sph = bool(outfit) and self.page.scanned.has(armor.SPH)
+        given = row[1] if row and self.page.outfit_on(self.key) else ()  # by hand too: a sentence must not deny them
+        self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}{_(', ')}{armor.slot_words(outfit, _fmt)}\n" + (
             f"{armor.shows(outfit, _fmt)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
             + "".join(f"\n{words}" for words in (armor.groin_words(outfit, _fmt), armor.skirt_words(outfit, _fmt),
-                                                  self.page.scanned.has(armor.SPH) and armor.hair_words(outfit, _fmt)) if words))
+                                                  not row and armor.away_words(outfit, self.page.scanned, _fmt),
+                                                  sph and armor.hair_words(outfit, _fmt),
+                                                  sph and armor.hidden_hair_words(outfit, _fmt, given),
+                                                  sph and armor.sph_slot_words(outfit, _fmt)) if words))
         self.pick.configure(state="normal" if outfit and not outfit.minor else "disabled")
         self.ticked.set(bool(row) and self.page.outfit_on(self.key))
         self.tick.configure(state="normal" if row else "disabled")
