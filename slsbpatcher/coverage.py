@@ -7,13 +7,16 @@ skeleton's rest pose, so cloth that hangs, swings or is moved by physics counts 
 The groin is also looked at from below, on women and men (`groin`). It is all that is measured of
 what men wear. A skirt is followed down the thighs (`skirt`), to tell a short one from a long one.
 
+Where hair grows, at the pubis and under the arms, the question is another one: not what shows,
+but whether cloth lies on that skin, as far out as the hair goes (`Measured.hair`).
+
 Not seen: holes and lace that only exist in a texture. Cloth a shader makes see-through counts as
 no cover.
 """
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -22,9 +25,18 @@ from .nif import Nif, NifError, Shape
 
 # The names are also what reports print and, translated, what the window shows.
 REGIONS = (N_("chest"), N_("cleavage"), N_("breasts"), N_("belly"), N_("waist"), N_("back"), N_("groin"),
-           N_("butt"), N_("thighs"))
+           N_("butt"), N_("thighs"), N_("armpits"))
+# A body may go without these: it is still a body, and they count as covered on it.
+OPTIONAL = frozenset(("armpits",))
+# Where hair grows, how far the fullest of it stands off the skin, and how much of that skin cloth
+# may lie on before the hair sticks out through it. Measured on Skyrim Pubic Hair's largest styles.
+HAIRS = ("pubis", "armpits")
+LONG = (2.5, 1.2)
+IN_HAIR = 0.25
 POINTS = 40         # per region
 REACH = 25.0        # how far from the skin cloth still counts (a skirt), in game units
+HAIR = 2.5          # cloth this close to the skin under the arm lies on it: about twice as far as hair stands off
+SLEEVE = 9.0        # a sleeve, however loose, closes the gap between arm and ribs no further below the armpit
 SKIN_NEAR = 3.0     # an outfit's own skin this close to a point of the body is that point's skin
 BARE_BELOW = 0.5    # a region less covered than this is bare
 CHUNK = 1500        # triangles tested at once
@@ -55,12 +67,12 @@ class Rays:
     directions: np.ndarray
     low: np.ndarray   # the box all of them stay in
     high: np.ndarray
-    reach: float = REACH
+    reach: float | np.ndarray = REACH  # how far they go: one number for all, or one for each
 
 
-def _rays(origins: np.ndarray, directions: np.ndarray, reach: float = REACH) -> Rays:
+def _rays(origins: np.ndarray, directions: np.ndarray, reach: float | np.ndarray = REACH) -> Rays:
     start, way = origins.astype(np.float32), directions.astype(np.float32)
-    end = start + reach * way
+    end = start + np.reshape(reach, (-1, 1)) * way
     return Rays(start, way, np.minimum(start, end).min(axis=0), np.maximum(start, end).max(axis=0), reach)
 
 
@@ -137,8 +149,12 @@ class Body:
         body = self.shape = max(shapes, key=lambda s: len(s.positions))
         self.tips = _tips(body.positions)
         normals = _normals(body.positions, body.triangles)
+        regions, hair = _regions(body, shapes, self.tips)
         self.rays = {name: self._rays(name, points, body.positions, normals)
-                     for name, points in _regions(body, shapes, self.tips).items()}
+                     for name, points in regions.items() if len(points) or name not in OPTIONAL}
+        # Out of the skin where hair grows, as far as it goes. A body without that skin has none.
+        self.hair = {name: _rays(body.positions[points] - 0.3 * normals[points], normals[points], reach)
+                     for name, points, reach in zip(HAIRS, hair, LONG) if len(points)}
         crotch = _crotch(body.positions, normals)
         self.below = _from_below(_between_thighs(body.positions))
         self.crotch = _from_below(crotch)
@@ -158,6 +174,8 @@ class Body:
         if name == "waist":  # goes all around: ahead is away from the spine
             ahead = positions[points] * (1, 1, 0)
             ahead = ahead / np.maximum(np.linalg.norm(ahead, axis=1, keepdims=True), 1e-6)
+        if name == "armpits":
+            return _under_the_arms(positions[points], normals[points])
         origins, directions = [], []
         for straight in (0.0, 0.5, 1.0):  # along the skin's normal, straight ahead, and between
             way = (1 - straight) * normals[points] + straight * ahead
@@ -165,6 +183,20 @@ class Body:
             origins.append(positions[points] - 0.3 * way)  # from just under the skin: tight cloth touches it
             directions.append(way)
         return _rays(np.concatenate(origins), np.concatenate(directions))
+
+
+def _under_the_arms(skin: np.ndarray, normals: np.ndarray) -> Rays:
+    """Three rays from every point of the armpits. Along the skin's normal, as far as hair grows: cloth
+    that lies on it. Down the gap between arm and ribs, a little outwards: a sleeve closes that gap,
+    however loosely it hangs, and what is worn on the ribs alone leaves it open. And between the two.
+    Half the points are on the arm, where only a sleeve is in the way: a top that is cut close around
+    the armhole hides the other half at most, and stays just short of covering."""
+    gap = np.stack([0.38 * np.sign(skin[:, 0]), np.zeros(len(skin)), np.full(len(skin), -0.92)], axis=1)
+    between = normals + gap
+    between /= np.maximum(np.linalg.norm(between, axis=1, keepdims=True), 1e-6)
+    ways = np.concatenate([normals, between, gap])
+    reach = np.repeat((HAIR, SLEEVE, SLEEVE), len(skin)).astype(np.float32)
+    return _rays(np.tile(skin, (3, 1)) - 0.3 * ways, ways, reach)
 
 
 def _down_the_thighs(p: np.ndarray, normals: np.ndarray, top: float) -> tuple[dict[str, Rays], dict[str, np.ndarray]]:
@@ -208,8 +240,9 @@ def _tips(p: np.ndarray) -> list[np.ndarray]:
     return tips
 
 
-def _regions(body, shapes, tips) -> dict[str, np.ndarray]:
-    """Vertex indices of the body for every region, found by shape, so any female body works."""
+def _regions(body, shapes, tips) -> tuple[dict[str, np.ndarray], list[np.ndarray]]:
+    """Vertex indices of the body for every region, found by shape, so any female body works. And
+    the same for the skin of each of the HAIRS."""
     p, n = body.positions, _normals(body.positions, body.triangles)
     x, y, z = p.T
     side = np.abs(x)
@@ -230,17 +263,28 @@ def _regions(body, shapes, tips) -> dict[str, np.ndarray]:
         "butt": (n[:, 1] < -0.5) & (z > 64) & (z < 75) & (side > 2.5) & (side < 8),
         "thighs": (n[:, 1] > 0.5) & (z > 45) & (z < 58) & (side > 3) & (side < 12),
     }
-    out = {}
-    for name, mask in masks.items():
+
+    def some(mask: np.ndarray, count: int = POINTS) -> np.ndarray:
         found = np.where(mask)[0]
         random = np.random.default_rng(1)  # the same points every time
-        out[name] = np.sort(random.choice(found, min(POINTS, len(found)), replace=False))
-    return out
+        return np.sort(random.choice(found, min(count, len(found)), replace=False))
+
+    out = {name: some(mask) for name, mask in masks.items()}
+    # The armpits: the hollow under each shoulder, where hair grows, and the underside of the arm
+    # beside it, where a sleeve begins. Half the points each; a body that lacks either has none.
+    hollow = (side > 8.5) & (side < 13) & (y > -7) & (y < 0.5) & (z > 97.5) & (z < 101.7) & (n[:, 2] < 0.2)
+    arm = (side > 11.5) & (side < 14.5) & (y > -6.5) & (y < 1) & (z > 92) & (z < 101.7) & (n[:, 2] < -0.5) & ~hollow
+    halves = [some(mask, POINTS // 2) for mask in (hollow, arm)]
+    out["armpits"] = np.concatenate(halves if all(map(len, halves)) else [halves[0][:0]])
+    # Hair grows above the groin, wider than it, and in that hollow of a body that has armpits.
+    pubis = (side < 3.5) & (z > low + 1) & (z < low + 6.5) & (n[:, 1] > 0.3) & (y > 0)
+    return out, [some(pubis, 2 * POINTS), some(hollow & bool(len(out["armpits"])), 2 * POINTS)]
 
 
 def _stopped(rays: Rays, corner: np.ndarray, edge1: np.ndarray, edge2: np.ndarray) -> np.ndarray:
     """Which rays hit one of the triangles (Moller-Trumbore), within their reach."""
     hit = np.zeros(len(rays.origins), bool)
+    reach = np.reshape(rays.reach, (-1, 1))
     step = min(CHUNK, max(50, CHUNK * POINTS * 3 // max(len(rays.origins), 1)))  # many rays: fewer triangles at once
     for at in range(0, len(corner), step):
         left = np.where(~hit)[0]
@@ -258,7 +302,8 @@ def _stopped(rays: Rays, corner: np.ndarray, edge1: np.ndarray, edge2: np.ndarra
         v = f * _dot(way, q)
         t = f * _dot(e2[None], q)
         # A hair over the edge still counts, so a ray cannot slip between two triangles.
-        hit[left] = (~flat & (u >= -.01) & (v >= -.01) & (u + v <= 1.01) & (t > .02) & (t < rays.reach)).any(axis=1)
+        hit[left] = (~flat & (u >= -.01) & (v >= -.01) & (u + v <= 1.01) & (t > .02)
+                     & (t < (reach if len(reach) == 1 else reach[left]))).any(axis=1)
     return hit
 
 
@@ -278,6 +323,7 @@ class Measured:
     cloth: dict[str, float]    # the share of rays stopped by cloth
     covered: dict[str, float]  # the same, and where the outfit draws no skin there is none to see
     skin: bool                 # the outfit draws skin at all
+    hair: dict[str, float] = field(default_factory=dict)  # of the skin hair grows on, the share cloth lies on
 
 
 @dataclass
@@ -295,7 +341,7 @@ def measure(body: Body, meshes: list[bytes]) -> Measured:
     return look(body, meshes).measured
 
 
-def groin(body: Body, meshes: list[bytes], man: bool) -> str:
+def groin(body: Body, meshes: list[bytes], man: bool, taken: int = GENITAL_SLOT) -> str:
     """What the meshes a man or a woman wears do with the groin:
 
     bare      it shows from the front
@@ -307,11 +353,11 @@ def groin(body: Body, meshes: list[bytes], man: bool) -> str:
     Men and women share one skeleton, so the rest pose of the female body does. This is about people
     TNG gives genitals to, men and some women. Slot 52 is taken on them, by the genitals or by what
     TNG hides them with, so parts marked for it are not drawn: the briefs many outfits have under a
-    skirt.
+    skirt. On a woman without them nothing is `taken`, and she wears those briefs.
     """
     rays = {"groin": MENS_RAYS, "below": MENS_BELOW} if man else {
         "groin": body.rays["groin"], "below": body.below, "crotch": body.crotch, "around": body.around}
-    seen = look(body, meshes, rays, GENITAL_SLOT)
+    seen = look(body, meshes, rays, taken)
     if seen.measured.covered["groin"] < BARE_BELOW:
         return "bare"
     if seen.measured.covered["below"] >= BARE_BELOW:
@@ -369,8 +415,14 @@ def look(body: Body, meshes: list[bytes], regions: dict[str, Rays] | None = None
         hits[name] = _hits(rays, corners, *box)
         hidden[name] = hits[name] | ~_skin_at(rays.origins, drawn)
     share, covered = ({name: round(float(rays.mean()), 2) for name, rays in found.items()} for found in (hits, hidden))
-    return Look(Measured(share, covered, bool(skin)), skin, cloth, sum(s.see_through and not s.skin for s in shapes),
-                hits, hidden)
+    hair = {}
+    if regions is None:
+        for name in OPTIONAL - set(body.rays):  # a body without it: nothing to see there
+            share[name] = covered[name] = 1.0
+        hair = {name: round(float(_hits(body.hair[name], corners, *box).mean()), 2) if name in body.hair else 1.0
+                for name in HAIRS}
+    return Look(Measured(share, covered, bool(skin), hair), skin, cloth,
+                sum(s.see_through and not s.skin for s in shapes), hits, hidden)
 
 
 def _hits(rays: Rays, corners: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:

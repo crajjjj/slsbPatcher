@@ -300,7 +300,7 @@ class ArmorPage:
             why = _("nothing")
         elif outfit.loose:
             why = _("nothing; right-click to pick keywords")
-        elif outfit.bare() or any(outfit.opens):
+        elif outfit.bare() or any(outfit.opens) or self.scanned.has(armor.SPH) and armor.sph_keywords(outfit):
             why = _("nothing more") if has else _("nothing, turned off in the options")
         else:
             why = _("nothing, a covering outfit needs none")
@@ -652,7 +652,8 @@ class PreviewTab:
         self.title.configure(text=outfit.name if outfit else _("Preview"))
         self.detail.configure(text="" if not outfit else f"{outfit.armor.form_id}\n" + (
             f"{armor.shows(outfit, _fmt)}: {self.page.gets(self.key)}" if row else self.page.why_not(outfit))
-            + "".join(f"\n{words}" for words in (armor.groin_words(outfit, _fmt), armor.skirt_words(outfit, _fmt)) if words))
+            + "".join(f"\n{words}" for words in (armor.groin_words(outfit, _fmt), armor.skirt_words(outfit, _fmt),
+                                                  self.page.scanned.has(armor.SPH) and armor.hair_words(outfit, _fmt)) if words))
         self.pick.configure(state="normal" if outfit and not outfit.minor else "disabled")
         self.ticked.set(bool(row) and self.page.outfit_on(self.key))
         self.tick.configure(state="normal" if row else "disabled")

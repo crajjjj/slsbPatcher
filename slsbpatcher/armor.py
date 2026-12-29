@@ -1,7 +1,7 @@
 """The armor page: gives outfits that show skin their Advanced Nudity Detection (AND), SexLab
-Aroused (SLA), The New Gentleman (TNG), Schlongs of Skyrim (SOS), Clothing and Armor Exposure
-(CAEKD) and Outfit Recognition Framework (ORF) keywords, by measuring their meshes, and any item the
-keywords somebody picks for it by hand.
+Aroused (SLA), The New Gentleman (TNG), Schlongs of Skyrim (SOS), Skyrim Pubic Hair (SPH), Clothing
+and Armor Exposure (CAEKD) and Outfit Recognition Framework (ORF) keywords, by measuring their
+meshes, and any item the keywords somebody picks for it by hand.
 
 These mods go by keywords on the item, and an outfit without any counts as covering everything.
 `scan()` finds what women wear in the load order, works out which keywords each item has already
@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__, bsa, coverage, engine, gamedata, i18n, install, kid, plugins, preview, tng
-from .coverage import BARE_BELOW, Measured
+from .coverage import BARE_BELOW, IN_HAIR, Measured
 from .nif import Nif, NifError
 
 log = logging.getLogger("slsbpatcher")
@@ -60,12 +60,12 @@ DEVICE = re.compile(r"chastity|harness|shackle|restraint|devious|zadx?_|zaz", re
 # Piercings must not say that they cover what they are worn on: that would hide them.
 JEWELRY = re.compile(r"pierc|jewel", re.IGNORECASE)
 AND, SLA, TNG, SOS = "Advanced Nudity Detection", "SexLab Aroused", "The New Gentleman", "Schlongs of Skyrim"
-CAEKD, ORF = "Clothing and Armor Exposure", "Outfit Recognition Framework"
-FAMILIES = (AND, SLA, TNG, SOS, CAEKD, ORF)
+SPH, CAEKD, ORF = "Skyrim Pubic Hair", "Clothing and Armor Exposure", "Outfit Recognition Framework"
+FAMILIES = (AND, SLA, TNG, SOS, SPH, CAEKD, ORF)
 # The plugins a family's keywords belong to. Armor mods ship copies of some, so that they work with
 # and without the mod itself; a copy has the same EditorID but is another record.
 HOME = {AND: "advanced nudity detection.es", SLA: "sexlabaroused.es", TNG: "thenewgentleman.es", SOS: "schlongs of skyrim",
-        CAEKD: "caekd", ORF: "outfit recognition framework.es"}
+        SPH: "sph - skyrim pubic hair.es", CAEKD: "caekd", ORF: "outfit recognition framework.es"}
 # What the measurement gives out, and when. Each can be turned off in the options.
 MEASURED = {
     AND: (("AND_EffectivelyNaked", N_("chest, groin and butt are bare")),
@@ -96,6 +96,10 @@ MEASURED = {
           ("TNG_RevealingOnlyMen", N_("the same on men, but not on women")),
           ("TNG_Covering", N_("a separate piece that covers the groin under such an outfit"))),
     SOS: (("SOS_Revealing", N_("the groin is bare")),),
+    SPH: (("SPH_Revealing_Pubis", N_("the groin is bare, or open from below under a skirt, and no cloth lies where "
+                                     "the hair grows; or a separate piece worn there that leaves it so")),
+          ("SPH_Revealing_Armpits", N_("the armpits are bare: no sleeves, and no cloth lies where the hair grows; or "
+                                       "a separate piece worn on the arms that leaves them so"))),
     CAEKD: (("ExposedNipples", N_("the chest is bare")),
             ("ExposedNavel", N_("the belly is bare")),
             ("ExposedWaist", N_("the waist is bare all around")),
@@ -116,12 +120,18 @@ _EXPOSURE = re.compile(r"(uw)?(exposed|covered)(nipples|navel|genitals|waist)m?"
 CLOTHES = frozenset(("armorcuirass", "clothingbody", "clothingunderwear"))
 # ORF's words about how much an outfit shows. The rest is about color, material and kind.
 _CUT = frozenset(("orf_revealing", "orf_nearlynaked", "orf_cleavage", "orf_shortskirt", "orf_ignore"))
-# Ours, for skirts that only open from below: keeps ORF from calling them revealing (see kid_file).
-OPEN_BELOW = "slsbPatcher_OpenFromBelow"
+# Ours, for skirts that only open from below, and for what only lets hair show: keep ORF from calling
+# them revealing (see kid_file). ORF goes by the word in a keyword's name, so these go without it.
+OPEN_BELOW, HAIR_ONLY = "slsbPatcher_OpenFromBelow", "slsbPatcher_OnlyHairShows"
 TNG_KEYWORDS = (*tng.STATUS, "TNG_Underwear")
 SOS_KEYWORDS = ("SOS_Revealing", "SOS_Concealing", "SOS_Underwear")
 _TNG = frozenset(name.lower() for name in (*TNG_KEYWORDS, "TNG_Ignored"))
 _SOS = frozenset(name.lower() for name in (*SOS_KEYWORDS, "SOS_Genitals"))
+PUBIS, ARMPITS = "SPH_Revealing_Pubis", "SPH_Revealing_Armpits"
+_SPH = frozenset((PUBIS.lower(), ARMPITS.lower()))
+# SPH takes its hair off under whatever is worn in these slots and is not called revealing for that
+# place: the body, the pelvis and the slots the hair itself is worn in (the last one, 59, the armpits').
+PUBIS_SLOTS, ARMPIT_SLOTS = frozenset((BODY_SLOT, 49, GENITAL_SLOT, 56, 61)), frozenset((BODY_SLOT, 59))
 # Of these an item has one: a keyword picked by hand takes the place of the measured one.
 ONE_OF = (frozenset(name.lower() for name in tng.STATUS),
           frozenset(("eroticarmor", "sla_armorhalfnaked", "sla_armorhalfnakedbikini", "sla_armorlewdleotard")),
@@ -136,7 +146,7 @@ CUPS = 0.75         # a bra covers this much of the breasts; a strap across them
 SHORT = 12          # a skirt that ends further below the crotch than this, in units, reaches the middle of the thighs
 VERY_SHORT = 3      # one that ends no lower than this flies up easily
 LEGS = 2            # so many units of thigh show skin right under a skirt; under a tunic there are trousers
-CACHE_VERSION, CACHE_SIZE = 5, 40000
+CACHE_VERSION, CACHE_SIZE = 7, 40000
 # What an outfit does with the groin (coverage.groin), in words.
 GROIN = {"bare": N_("bare"), "covered": N_("covered"), "skirt": N_("covered, but open from below"),
          "tight": N_("covered, but open from below; male genitals would stick out in front"),
@@ -320,6 +330,7 @@ class Outfit:
     piece: bool = False                   # a separate piece (panties, a bra) that belongs to an outfit
     women: str = ""                       # what it does with a woman's groin, one of GROIN; empty if not measured
     men: str = ""                         # the same for a man's
+    whole: str = ""                       # the same for a woman on whom nothing takes slot 52: every part is drawn
     heel: float = 0.0                     # how far shoes lift the wearer
     skirt: coverage.Skirt | None = None   # what hangs between the legs; nothing if not measured
     ube: bool = False                     # made for UBE's races only
@@ -344,7 +355,10 @@ class Outfit:
 
     def tagged(self, family: str) -> bool:
         """Whether that mod has been told about this item. ORF has only when it is about the cut, and
-        not by the conclusions its own KID file draws from the keywords of other mods."""
+        not by the conclusions its own KID file draws from the keywords of other mods. SPH has no word
+        for an item that covers, so only one with both of its keywords has nothing left to be told."""
+        if family == SPH:
+            return all(self.has(name) for name in _SPH)
         return any(_family(tag) == family and (family != ORF or tag.lower() in _CUT and tag not in self.concluded)
                    for tag in self.tags)
 
@@ -365,6 +379,11 @@ class Outfit:
     def open(self, *regions: str) -> bool:
         """Whether the outfit leaves all of these regions bare."""
         return bool(self.measured) and all(self.measured.covered[region] < BARE_BELOW for region in regions)
+
+    def in_hair(self, where: str) -> bool:
+        """Whether cloth lies on the skin where hair grows, one of coverage.HAIRS: the hair would stick
+        out through it."""
+        return bool(self.measured) and self.measured.hair.get(where, 0.0) >= IN_HAIR
 
     @property
     def short(self) -> bool:
@@ -429,6 +448,8 @@ def _family(keyword: str) -> str:
         return SLA
     if keyword.startswith("orf_"):
         return ORF
+    if keyword in _SPH:
+        return SPH
     return TNG if keyword in _TNG else SOS if keyword in _SOS else CAEKD if _EXPOSURE.fullmatch(keyword) else ""
 
 
@@ -508,6 +529,9 @@ def scan(inputs: list[Path]) -> Scan:
             or found.has(SLA) and not o.tagged(SLA) and o.leotard)])
         meter.measure_skirts([o for o in found.outfits if o.measured and not o.open("groin") and not o.open("butt") and (
             found.has(AND) and not o.tagged(AND) or found.has(SLA) and not o.tagged(SLA) and not o.device)])
+        if found.has(SPH):  # what covers with slot 52 taken does so with more of it drawn, too
+            meter.measure_whole([o for o in found.outfits if o.measured and "groin" not in o.bare() and not o.in_hair("pubis")
+                                 and not o.has(PUBIS.lower()) and o.women not in ("covered", "lined")])
         found.open_groin = {o.armor.key[1] for o in found.outfits if "groin" in o.bare() and tng_keywords(o, found)
                             } if found.has(TNG) else set()
         # AND adds up everything worn. Once a bikini top says it leaves the bottom bare, the panties
@@ -520,6 +544,7 @@ def scan(inputs: list[Path]) -> Scan:
             o.armor.key[1] in gaps and not o.tagged(AND)
             or found.has(SLA) and not o.tagged(SLA) and not o.device
             or found.has(CAEKD) and not o.tagged(CAEKD) and not o.device
+            or found.has(SPH) and _hides_hair(o)
             or o.armor.key[1] in found.open_groin and not o.tagged(TNG))])
         for piece in loose:
             if piece.measured and not piece.tagged(AND) and any(
@@ -533,6 +558,12 @@ def scan(inputs: list[Path]) -> Scan:
     found.others = [o for o in loose if not o.piece]
     found.seconds = time.time() - started
     return found
+
+
+def _hides_hair(outfit: Outfit) -> bool:
+    """Whether SPH takes hair off under this item as far as anybody has told it."""
+    slots = outfit.armor.slots
+    return bool(slots & PUBIS_SLOTS and not outfit.has(PUBIS.lower()) or slots & ARMPIT_SLOTS and not outfit.has(ARMPITS.lower()))
 
 
 def _unread(files: Files) -> str:
@@ -681,6 +712,14 @@ class _Meter:
 
         self._run("woman:", [(o, o.meshes) for o in outfits], _measure_woman, apply)
 
+    def measure_whole(self, outfits: list[Outfit]) -> None:
+        """The same on a woman without genitals in slot 52: she wears what the outfit has for that slot."""
+        def apply(wearing, result):
+            for outfit in wearing:
+                outfit.whole = result if result in GROIN else ""
+
+        self._run("whole:", [(o, o.meshes) for o in outfits], _measure_whole, apply)
+
     def measure_skirts(self, outfits: list[Outfit]) -> None:
         """What hangs below the crotch, of outfits that cover groin and butt."""
         def apply(wearing, result):
@@ -745,9 +784,10 @@ def _read(source: Path | bsa.Archive, rel: str) -> bytes:
 
 
 def _measure_one(body: coverage.Body, meshes: list[bytes]) -> list:
-    """[cloth shares, covered shares, draws skin]"""
+    """[cloth shares, covered shares, draws skin, cloth in the hair]"""
     m = coverage.measure(body, meshes)
-    return [[m.cloth[r] for r in coverage.REGIONS], [m.covered[r] for r in coverage.REGIONS], m.skin]
+    return [[m.cloth[r] for r in coverage.REGIONS], [m.covered[r] for r in coverage.REGIONS], m.skin,
+            [m.hair[name] for name in coverage.HAIRS]]
 
 
 def _measure_man(body: coverage.Body, meshes: list[bytes]) -> str:
@@ -756,6 +796,10 @@ def _measure_man(body: coverage.Body, meshes: list[bytes]) -> str:
 
 def _measure_woman(body: coverage.Body, meshes: list[bytes]) -> str:
     return coverage.groin(body, meshes, man=False)
+
+
+def _measure_whole(body: coverage.Body, meshes: list[bytes]) -> str:
+    return coverage.groin(body, meshes, man=False, taken=0)
 
 
 def _measure_skirt(body: coverage.Body, meshes: list[bytes]) -> list:
@@ -794,7 +838,7 @@ def _apply(outfits: list[Outfit], result: list | str) -> None:
             outfit.note = _note(result)
         else:
             outfit.measured = Measured(dict(zip(coverage.REGIONS, result[0])), dict(zip(coverage.REGIONS, result[1])),
-                                       result[2])
+                                       result[2], dict(zip(coverage.HAIRS, result[3])))
 
 
 def picture(outfit: Outfit, found: Scan) -> preview.Picture | str:
@@ -874,7 +918,8 @@ def shows(outfit: Outfit, tr=None) -> str:
     skirt = _say("; a short skirt", tr) if outfit.mini else ""
     if not bare:
         women, men = outfit.opens
-        less = [region for region in ("cleavage", "belly", "waist", "thighs") if outfit.open(region)]
+        women = women or outfit.whole == "skirt"
+        less = [region for region in ("cleavage", "belly", "waist", "thighs", "armpits") if outfit.open(region)]
         return _say("covers chest, groin and butt", tr) + (_say(", not %(regions)s", tr, regions=_and(less, tr)) if less else "") + (
             skirt + _say("; open from below", tr) + ("" if women and men else _say(" on women", tr) if women else _say(" on men", tr))
             if women or men else skirt)
@@ -892,12 +937,22 @@ def _and(words: list[str], tr=None) -> str:
 
 def groin_words(outfit: Outfit, tr=None) -> str:
     """What the outfit does with the groin where the shares do not tell, in one or two sentences."""
-    women, men = outfit.women if outfit.women in ("skirt", "tight") else "", outfit.men
+    women, men = next((state for state in (outfit.women, outfit.whole) if state in ("skirt", "tight")), ""), outfit.men
     if women and women == men:
         return _say("On women and men the groin is %(state)s.", tr, state=_word(GROIN[men], tr))
     people = ((_say("woman", tr), women), (_say("man", tr), men))
     return " ".join(_say("On a %(who)s the groin is %(state)s.", tr, who=who, state=_word(GROIN[what], tr))
                     for who, what in people if what)
+
+
+def hair_words(outfit: Outfit, tr=None) -> str:
+    """Why an item that leaves the pubis or the armpits bare is not called revealing for Skyrim Pubic
+    Hair, in a sentence each."""
+    if not outfit.measured:
+        return ""
+    words = (_say("Cloth lies where pubic hair grows.", tr), _say("Cloth lies where armpit hair grows.", tr))
+    return " ".join(text for text, where, name, bare in zip(words, coverage.HAIRS, (PUBIS, ARMPITS), _bare_for_hair(outfit))
+                    if bare and outfit.in_hair(where) and not outfit.has(name.lower()))
 
 
 def skirt_words(outfit: Outfit, tr=None) -> str:
@@ -1013,6 +1068,28 @@ def sos_keywords(outfit: Outfit, tng_says: bool) -> list[str]:
     return ["SOS_Revealing"]
 
 
+def _bare_for_hair(outfit: Outfit) -> tuple[bool, bool]:
+    """Whether a measured item leaves the pubis and the armpits to see, by what it covers of the body."""
+    slots = outfit.armor.slots
+    if outfit.loose:
+        cloth = outfit.measured.cloth
+        return (bool(slots & PUBIS_SLOTS) and cloth["groin"] < BARE_BELOW,
+                bool(slots & ARMPIT_SLOTS) and cloth["armpits"] < BARE_BELOW)
+    return "groin" in outfit.bare() or outfit.whole == "skirt", outfit.open("armpits")
+
+
+def sph_keywords(outfit: Outfit) -> list[str]:
+    """SPH shows its hair only where everything worn in the way is called revealing for that place: an
+    outfit that leaves the groin bare, or open under a skirt with nothing worn there, and one without
+    sleeves. It has no word for the opposite, so each keyword is given unless the item has that one.
+    Of a separate piece only the cloth counts: panties hide, a garter belt in the same slot does not.
+    And never where cloth lies in the hair, a strap or a waistband: it would stick out through it."""
+    if not outfit.measured:
+        return []
+    return [name for name, where, bare in zip((PUBIS, ARMPITS), coverage.HAIRS, _bare_for_hair(outfit))
+            if bare and not outfit.in_hair(where) and not outfit.has(name.lower())]
+
+
 def exposure_keywords(outfit: Outfit) -> list[str]:
     """CAEKD, for mods that hide piercings under clothes: clothes cover everything they do not call
     exposed, and whatever is called covered stays hidden. So a body outfit says what it exposes, and a
@@ -1070,6 +1147,8 @@ def decide(outfit: Outfit, found: Scan, options: Options) -> list[str]:
         # Without a keyword of its own TNG goes by this one, so somebody's "not revealing" holds here too.
         if "tng_covering" not in tells_tng and (tells_tng or not revealing):
             out += sos_keywords(outfit, bool(tells_tng))
+    if found.has(SPH):
+        out += sph_keywords(outfit)
     if found.has(CAEKD) and not outfit.tagged(CAEKD):
         out += exposure_keywords(outfit)
     if found.has(ORF) and not outfit.tagged(ORF):
@@ -1168,13 +1247,18 @@ def kid_file(decisions: list[Decision], found: Scan) -> str:
             if name != keyword:
                 lines.append(f"; {keyword}, the record of its own mod: others have copies")
             lines.append(f"Keyword = {name}|Armor|{','.join(_filter(d.outfit) for d in tagged)}")
-    skirts = [_filter(d.outfit) for d in decisions if only_from_below(d)] if found.has(ORF) else []
-    if skirts:
+    # A line for each plugin, here too: none grows with the load order.
+    marked = {marker: [f"Keyword = {marker}|Armor|{','.join(_filter(d.outfit) for d in guarded)}"
+                       for _, items in by_plugin(decisions) if (guarded := [d for d in items if only(d)])]
+              for marker, only in ((OPEN_BELOW, only_from_below), (HAIR_ONLY, only_hair)) if found.has(ORF)}
+    marked = {marker: rows for marker, rows in marked.items() if rows}
+    if marked:
         revealing = found.refs.get("orf_revealing", "ORF_Revealing")
-        lines += ["", f"; {ORF} takes every keyword with Revealing in its name for a revealing outfit, TNG's",
-                  "; included. These only open from below, so one keyword keeps the other away.",
-                  f"Keyword = {OPEN_BELOW}|Armor|{','.join(skirts)}",
-                  f"ExclusiveGroup = {OPEN_BELOW}|{OPEN_BELOW},{revealing}"]
+        lines += ["", f"; {ORF} takes every keyword with Revealing in its name for a revealing outfit, those",
+                  "; of TNG and SPH included. These only open from below, or only let hair show, so one keyword",
+                  "; keeps the other away."]
+        lines += [row for rows in marked.values() for row in rows]
+        lines.append(f"ExclusiveGroup = {next(iter(marked))}|{','.join(marked)},{revealing}")
     return "\n".join(lines) + "\n"
 
 
@@ -1184,6 +1268,14 @@ def only_from_below(decision: Decision) -> bool:
     return (any(name.startswith("tng_revealing") for name in given) and bool(outfit.measured) and not outfit.bare()
             and outfit.men != "bare" and not outfit.has("orf_revealing")
             and not given & {"orf_revealing", "eroticarmor", "sos_revealing"})
+
+
+def only_hair(decision: Decision) -> bool:
+    """Whether the item is revealing to SPH alone: it lets hair show, and nothing an onlooker would
+    remark on. Also a separate piece, which shows no skin of its own."""
+    outfit, given = decision.outfit, {name.lower() for name in decision.keywords}
+    return (bool(given & _SPH) and bool(outfit.measured) and not outfit.bare() and not outfit.has("orf_revealing")
+            and "eroticarmor" not in given and not any("revealing" in name for name in given - _SPH))
 
 
 def _one_line(text: str) -> str:
@@ -1286,6 +1378,8 @@ def _details(o: Outcome, found: Scan) -> list[str]:
                 lines.append(f"      {shows(d.outfit)}")
             if groin_words(d.outfit):
                 lines.append(f"      {groin_words(d.outfit)}")
+            if found.has(SPH) and hair_words(d.outfit):
+                lines.append(f"      {hair_words(d.outfit)}")
             if skirt_words(d.outfit):
                 lines.append(f"      {skirt_words(d.outfit)}")
             if d.outfit.tags:

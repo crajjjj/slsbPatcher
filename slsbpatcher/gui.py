@@ -561,9 +561,9 @@ class App:
                 (_("Scenes"), _("Patches SexLab P+ scene registries with your SLATE action logs, and converts SLAL packs that "
                                 "have no conversion yet.")),
                 (_("Armor keywords"), _("Measures how much skin outfits show and gives the ones nobody tagged the keywords that "
-                                        "Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing "
-                                        "and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, and any item the "
-                                        "ones you pick by hand. Keyword Item Distributor gives them out.")),
+                                        "Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Skyrim "
+                                        "Pubic Hair, Clothing and Armor Exposure (CAEKD) and Outfit Recognition Framework go by, "
+                                        "and any item the ones you pick by hand. Keyword Item Distributor gives them out.")),
                 (_("Built on"), _("SexLab Scene Builder (Scrab, I unpause, Miss Corruption, BabyImpala; Apache-2.0), the patch "
                                   "rules of SLATE NG (GPL-3.0), NumPy and lz4 (BSD).")),
                 (_("This installation"), _fmt("%(installed)s\nSettings: %(settings)s\nLog: %(log)s",
@@ -1017,6 +1017,8 @@ class App:
     def _start(self, kind: str, rescan: bool = False, page: str = "") -> None:
         """Preview or run a page (the one shown, unless named) in the background."""
         page = page or self.page
+        if self._preview_job:  # a preview that was still waiting is this one now
+            self.root.after_cancel(self._preview_job)
         self._preview_job = None
         if self.busy:
             self.pending[page] = "run" if "run" in (kind, self.pending.get(page)) else kind
@@ -1162,7 +1164,9 @@ class App:
 
     def _close(self) -> None:
         self._remember()
-        self.root.after_cancel(self._poll_job)
+        for job in (self._poll_job, self._preview_job):  # a preview still waiting to start has no window to start in
+            if job:
+                self.root.after_cancel(job)
         self.root.destroy()
 
 

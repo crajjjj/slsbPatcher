@@ -8,8 +8,8 @@ Two tools in one window, both of which read your whole load order and fill in wh
   SLATE action logs.
 * **[Armor keywords](#armor-keywords)** measures how much skin each outfit shows and gives the ones
   nobody tagged the keywords that Advanced Nudity Detection, SexLab Aroused, The New Gentleman,
-  Schlongs of Skyrim, CAEKD and Outfit Recognition Framework go by. You can also pick the keywords of
-  any item yourself.
+  Schlongs of Skyrim, Skyrim Pubic Hair, CAEKD and Outfit Recognition Framework go by. You can also
+  pick the keywords of any item yourself.
 
 Everything goes into one output folder, a mod of its own (installed in MO2, slsbPatcher makes it
 for you). Your packs and your other mods are never changed.
@@ -33,9 +33,9 @@ SexLab P+ does not read SLAL packs or SLATE action logs. It reads scene registri
   hkxconv, no base game copy, no Python).
 * Pandora or Nemesis, run after any slsbPatcher run that converted a pack.
 * For the armor keywords: Keyword Item Distributor (KID), version 4 or 5, and any of Advanced
-  Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing and Armor
-  Exposure Keyword Distribution (CAEKD) and Outfit Recognition Framework. That page needs neither
-  SexLab P+ nor SLAL packs.
+  Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, SPH - Skyrim Pubic
+  Hair, Clothing and Armor Exposure Keyword Distribution (CAEKD) and Outfit Recognition Framework.
+  That page needs neither SexLab P+ nor SLAL packs.
 
 ## Install
 
@@ -164,7 +164,8 @@ Skyrim (SOS) cannot see what an outfit looks like. They go by keywords on the it
 without any counts as covering everything. Most lists have keywords for the well-known armors and
 nothing for the rest, so a character in an untagged bikini counts as fully dressed. The same goes for
 mods that read CAEKD's keywords, such as those that hide piercings under clothes, and for Outfit
-Recognition Framework (ORF), whose people remark on what you wear.
+Recognition Framework (ORF), whose people remark on what you wear. Skyrim Pubic Hair (SPH) works the
+same way for its hair: under an untagged bikini there is none.
 
 The **Armor keywords** page finds those outfits. It puts every female outfit of your load order on
 the female body you have installed, measures how much of the chest, groin and butt its mesh covers,
@@ -183,7 +184,8 @@ tells you if other mods have theirs in the wrong place. **Run it again after you
 * **Only gaps are filled.** An outfit that has any AND keyword, on the item itself or from an
   installed KID file, gets no others from AND; the same for the other mods. What you or a mod
   author tagged stays as it is. (For ORF only its words for how much an outfit shows count. One that
-  is just tagged with its color still gets them.)
+  is just tagged with its color still gets them. SPH has no keyword for an item that covers, so each
+  of its two is given unless the item has that very one.)
 * **Items that get keywords** (the upper list) shows what was measured and which keywords each item
   gets. **Their plugins** (the lower list) leaves a whole mod alone with one tick. To see why an
   outfit is not listed, type its name into the search box: it then shows up in grey, with the reason
@@ -256,6 +258,34 @@ skirts with room behind the cloth get the keyword, so that nothing sticks out wh
 Where there is too little room the preview says so, and you can still
 [give the keyword by hand](#keywords-by-hand).
 
+For SPH, which shows its hair only where everything worn in the way is called revealing for that
+place:
+
+| What | Keyword |
+|---|---|
+| the groin is bare, or open from below under a skirt with nothing worn there | `SPH_Revealing_Pubis` |
+| an outfit without sleeves | `SPH_Revealing_Armpits` |
+| a separate piece in slot 49, 52, 56 or 61 that leaves the groin bare: a garter belt, a bra | `SPH_Revealing_Pubis` |
+| a separate piece in slot 59 that leaves the armpits bare: a bracelet, arm rings | `SPH_Revealing_Armpits` |
+| any of these with cloth lying where that hair grows: a strap, a waistband, a high armhole | nothing |
+
+SPH takes the pubic hair off under whatever is worn on the body and the pelvis (slots 32, 49 and
+52), and the armpit hair under a body outfit. An item in a slot the hair itself is worn in (56 and
+61, and 59 for the armpits) keeps it away too, unless it is called revealing: then SPH moves the hair
+to its spare slot. So panties and sleeves hide it, and a garter belt, a bra or a bracelet no longer
+does. Under the arms cloth counts when it lies on the skin or when a sleeve closes the gap between
+arm and ribs: straps, wide armholes and cap sleeves are sleeveless, and so is a top that is cut close
+around the arm. A skirt counts as open only if a woman without genitals from TNG or SOS wears nothing
+under it: briefs an outfit keeps for slot 52 are drawn on her, and hide the hair. SPH also takes
+`SOS_Revealing` for the pubic hair, with or without its own keyword.
+
+The hair is not hidden behind such an item, so it must not grow through it either. The skin it
+grows on is measured on its own, above the groin and in the hollow of the armpit, as far out as
+SPH's fullest styles stand off. Where cloth lies on a quarter of that skin or more, the item gets no
+keyword for that place, and for one that looks bare there the preview says why: "Cloth lies where
+pubic hair grows", or the same for the armpits. A style that is cut shorter may fit under it: you can
+still [give the keyword by hand](#keywords-by-hand).
+
 For CAEKD and ORF:
 
 | What | Keyword |
@@ -273,8 +303,9 @@ such an outfit only has to say what it exposes. One without `ArmorCuirass`, `Clo
 on) are not measured; you can give them by hand.
 
 ORF counts every keyword with *Revealing* in its name, and so also TNG's keywords for skirts that are
-only open from below. For those outfits the file holds a keyword of its own, `slsbPatcher_OpenFromBelow`,
-which keeps `ORF_Revealing` away from them.
+only open from below, and SPH's for a top without sleeves or a garter belt. For those items the file
+holds two keywords of its own, `slsbPatcher_OpenFromBelow` and `slsbPatcher_OnlyHairShows`, which
+keep `ORF_Revealing` away from them.
 
 ### Keywords by hand
 
@@ -515,7 +546,7 @@ With `--armor`, which writes [armor keywords](#armor-keywords) instead of patchi
 | Option | |
 |---|---|
 | `--armor` | measure the outfits and write `slsbPatcher_Armor_KID.ini` |
-| `--without KEYWORD` | do not give out this keyword, or any of `AND`, `SLA`, `TNG`, `SOS`, `CAEKD` or `ORF`; repeatable |
+| `--without KEYWORD` | do not give out this keyword, or any of `AND`, `SLA`, `TNG`, `SOS`, `SPH`, `CAEKD` or `ORF`; repeatable |
 | `--give ID=KEYWORD` | give this item a keyword whatever was measured; several with commas (`0x800~Plugin.esp=EroticArmor,SLA_MiniSkirt`); repeatable |
 | `--withhold ID=KEYWORD` | do not give this item a keyword it would get; written like `--give`; repeatable |
 | `--skip-armor ID` | leave this item alone, named as the report does (`0x800~Plugin.esp`); repeatable |

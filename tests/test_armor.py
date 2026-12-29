@@ -137,6 +137,36 @@ def legged():
     return skin, floor
 
 
+def arms(wide: float):
+    """Two arms, or the sleeves on them: one mesh part each, from the shoulder down and outwards, half
+    way between hanging and stretched out, as in the skeleton's rest pose."""
+    around, along = np.meshgrid(np.linspace(0, 2 * np.pi, 40, endpoint=False), np.linspace(0, 16, 40))
+    a = np.arange(40 * 39).reshape(39, 40)
+    b = np.roll(a, -1, axis=1)
+    faces = np.concatenate([np.stack((a, b, b + 40), -1).reshape(-1, 3), np.stack((a, b + 40, a + 40), -1).reshape(-1, 3)])
+    out, up = 10 + (along + wide * np.cos(around)) * 0.707, 105.5 - (along - wide * np.cos(around)) * 0.707
+    return [(np.stack((side * out, wide * np.sin(around) - 2, up), -1).reshape(-1, 3).astype(np.float32), faces)
+            for side in (-1, 1)]
+
+
+def armed():
+    """The figure with two arms: its skin. Under each arm the side of the chest is its armpit."""
+    parts = [(POSITIONS, TRIANGLES), *arms(2.5)]
+    starts = np.cumsum([0, *(len(p) for p, _ in parts)])
+    return ("Body", np.concatenate([p for p, _ in parts]).astype(np.float32),
+            np.concatenate([t + start for (_, t), start in zip(parts, starts)]), nif.SKIN_TINT, BODY_TEXTURE, 1.0)
+
+
+ARMED, SLEEVES = armed(), arms(3.0)
+TANK_TOP = cloth(lambda x, y, z: (z < 93) | (abs(x) < 7))  # covers everything but the shoulders, with wide armholes
+HIP_BAND = cloth(lambda x, y, z: (y > 0) & (abs(x) > 1.5) & (z > 56) & (z < 63))  # over the pubis, open in the middle
+
+
+def dressed(*parts) -> bytes:
+    """An outfit on the figure with arms; a part may name the body slot it is marked for."""
+    return make_nif([ARMED] + [(f"Cloth{i}", *part[:2], 0, "x.dds", 1.0, *part[2:]) for i, part in enumerate(parts)])
+
+
 def outfit(*parts, texture=r"textures\clothes\x\x.dds", alpha=1.0) -> bytes:
     return make_nif([SKIN] + [(f"Cloth{i}", *part, 0, texture, alpha) for i, part in enumerate(parts)])
 
@@ -358,6 +388,40 @@ def make_words_order(data: Path) -> None:
     put(data, "Old_KID.ini", "Keyword = ORF_Revealing|Armor|Robe\n")
 
 
+SPH_ESP = "SPH - Skyrim Pubic Hair.esp"
+
+
+def make_hair_order(data: Path) -> None:
+    """A load order with SPH and ORF, a body with arms, and an armor mod with a copy of one SPH keyword."""
+    put(data, armor.KID_DLL, b"")
+    put(data, armor.BODY, make_nif([ARMED]))
+    put(data, "Skyrim.esm", make_plugin([], []))
+    put(data, SPH_ESP, make_plugin(["Skyrim.esm"], kywd(0x01000800, ["SPH_Revealing_Pubis", "SPH_Revealing_Armpits", "SPH_Hair"])))
+    put(data, ORF_ESP, make_plugin(["Skyrim.esm"], kywd(0x01000800, ["ORF_Revealing", "ORF_NearlyNaked", "ORF_Cleavage"])))
+    put(data, "Copies.esp", make_plugin(["Skyrim.esm"], kywd(0x01000900, ["SPH_Revealing_Pubis"])))
+    piece = make_nif([("S", *STRAP, 0, "x.dds", 1.0)])
+    meshes = {"robe": dressed(EVERYTHING, *SLEEVES), "tank": dressed(TANK_TOP), "gown": dressed(SKIRT), "vest": dressed(EVERYTHING),
+              "band": make_nif([("S", *HIP_BAND, 0, "x.dds", 1.0)]), "belted": dressed(HIP_BAND),
+              "kilt": dressed((*SKIRT, 32), (*BRIEFS, 52), *SLEEVES), "nude": dressed(), "bikini": dressed(CHEST, FRONT),
+              "panties": make_nif([("S", *FRONT, 0, "x.dds", 1.0)]), "bra": make_nif([("S", *CHEST, 0, "x.dds", 1.0)]),
+              "strap": piece, "bands": make_nif([(f"S{i}", *part, 0, "x.dds", 1.0) for i, part in enumerate(SLEEVES)])}
+    for name, content in meshes.items():
+        put(data, f"meshes/h/{name}_1.nif", content)
+    # Masters: Skyrim.esm 00, SPH 01, its own records 02.
+    addons = {name: 0x02000800 + i for i, name in enumerate(meshes)}
+    items = [("Robe", "robe", {}), ("Tank Top", "tank", {}), ("Gown", "gown", {}), ("Kilt", "kilt", {}), ("Nude Suit", "nude", {}),
+             ("Bikini", "bikini", {}), ("Told Tank Top", "tank", {"keywords": [0x01000801]}),
+             ("Half Told Suit", "nude", {"keywords": [0x01000800]}), ("Teen Tank Top", "tank", {}),
+             ("Panties", "panties", {"slots": (52,)}), ("Garter Belt", "strap", {"slots": (49,)}), ("Bra", "bra", {"slots": (56,)}),
+             ("Arm Bands", "bands", {"slots": (59,)}), ("Bracelet", "strap", {"slots": (59,)}),
+             ("Chains", "strap", {"slots": (49, 59)}), ("Scarf", "strap", {"slots": (45,)}),
+             ("Named Top", "tank", {}), ("Vest", "vest", {}), ("Hip Chain", "band", {"slots": (49,)}), ("Belted Suit", "belted", {})]
+    records = [arma(form_id, rf"h\{name}_1.nif") for name, form_id in addons.items()]
+    records += [armo(0x02000900 + i, name, addons[look], **more) for i, (name, look, more) in enumerate(items)]
+    put(data, "Closet.esp", make_plugin(["Skyrim.esm", SPH_ESP], records))
+    put(data, "ORF_KID.ini", "Keyword = ORF_Revealing|Armor|*Revealing\nKeyword = ORF_Revealing|Armor|Named Top\n")
+
+
 # ------------------------------------------------------------------------------ tests
 
 class ReaderTests(unittest.TestCase):
@@ -433,7 +497,9 @@ class MeasureTests(unittest.TestCase):
 
     def test_coverage(self):
         self.assertGreater(min(self.covered(outfit(EVERYTHING)).values()), 0.95)
-        self.assertLess(max(self.covered(outfit(alpha=1.0)).values()), 0.05)
+        bare = self.covered(outfit(alpha=1.0))
+        self.assertEqual(bare.pop("armpits"), 1.0)  # the figure has no arms: nothing to see there
+        self.assertLess(max(bare.values()), 0.05)
         bikini = self.covered(outfit(CHEST, FRONT))
         self.assertGreater(min(bikini["chest"], bikini["groin"]), 0.9)
         self.assertLess(max(bikini["butt"], bikini["belly"], bikini["back"]), 0.2)
@@ -464,6 +530,9 @@ class MeasureTests(unittest.TestCase):
             return coverage.groin(self.body, list(meshes), man=False)
         self.assertEqual((woman(outfit()), woman(outfit(SKIRT)), woman(outfit(EVERYTHING))), ("bare", "skirt", "covered"))
         self.assertEqual((woman(kilt(32)), woman(kilt(52))), ("covered", "skirt"))
+        # A woman on whom nothing takes slot 52 wears the briefs that are marked for it.
+        self.assertEqual([coverage.groin(self.body, [mesh], man=False, taken=0) for mesh in (kilt(52), outfit(SKIRT), outfit())],
+                         ["covered", "skirt", "bare"])
         # Looked at from between her legs: just under the lowest part of the body there, not from the thighs.
         legs = np.array([(x, y, 66 + abs(y) / 4 if abs(x) < 2 else 58) for x in (-5, -1, 0, 1, 5) for y in range(-1, 5)], float)
         under = coverage._between_thighs(legs)
@@ -506,6 +575,52 @@ class MeasureTests(unittest.TestCase):
         # A body mesh that ends above the knees is measured as far as it goes.
         self.assertEqual(coverage.skirt(self.body, [outfit(SHORT)]), coverage.Skirt(8, 5, False))
 
+    def test_armpits(self):
+        """Half the points under the shoulder, half under the arm: cloth on the skin and sleeves cover them."""
+        body = coverage.Body(make_nif([ARMED]))
+        self.assertEqual(len(body.rays["armpits"].origins), 3 * coverage.POINTS)
+        self.assertEqual(abs(body.rays["armpits"].origins[:, 0]).min() > 8, True)
+
+        def armpits(*parts):
+            return coverage.measure(body, [dressed(*parts)]).covered["armpits"]
+        self.assertEqual((armpits(), armpits(EVERYTHING, *SLEEVES)), (0.0, 1.0))
+        self.assertLess(max(armpits(TANK_TOP), armpits(SKIRT)), 0.05)       # wide armholes; a dress that stands off
+        self.assertGreater(armpits(*SLEEVES), coverage.BARE_BELOW)           # sleeves alone
+        self.assertLess(armpits(EVERYTHING), coverage.BARE_BELOW)            # cut close around the arm, and no sleeve
+        bands = coverage.measure(body, [make_nif([(f"S{i}", *part, 0, "x.dds", 1.0) for i, part in enumerate(SLEEVES)])])
+        self.assertGreater(bands.cloth["armpits"], coverage.BARE_BELOW)      # a separate piece: its cloth counts
+        # A body without arms is still one: it has no such region, and nothing shows there.
+        self.assertNotIn("armpits", self.body.rays)
+        self.assertEqual(set(self.body.rays), set(coverage.REGIONS) - coverage.OPTIONAL)
+        measured = coverage.measure(self.body, [outfit()])
+        self.assertEqual((measured.cloth["armpits"], measured.covered["armpits"]), (1.0, 1.0))
+
+    def test_cloth_in_the_hair(self):
+        """Where hair grows only cloth that lies on the skin counts, and less of it than covers a region."""
+        body = coverage.Body(make_nif([ARMED]))
+        self.assertEqual(list(body.hair), list(coverage.HAIRS))
+        self.assertEqual([len(rays.origins) for rays in body.hair.values()], [2 * coverage.POINTS] * 2)
+        self.assertEqual([float(np.max(rays.reach)) for rays in body.hair.values()], list(coverage.LONG))
+        pubis, hollow = (rays.origins for rays in body.hair.values())
+        groin = body.rays["groin"].origins
+        self.assertEqual((pubis[:, 2].min() > groin[:, 2].min(), abs(pubis[:, 0]).max() > abs(groin[:, 0]).max()), (True, True))
+        self.assertGreater(abs(hollow[:, 0]).min(), 8)
+
+        def hair(*parts):
+            return coverage.measure(body, [dressed(*parts)]).hair
+        self.assertEqual((hair(), hair(EVERYTHING)["pubis"]), ({"pubis": 0.0, "armpits": 0.0}, 1.0))
+        self.assertGreater(hair(EVERYTHING)["armpits"], coverage.BARE_BELOW)  # the chest's half of the hollow; the arm's is free
+        self.assertEqual(hair(SKIRT), {"pubis": 0.0, "armpits": 0.0})  # it hides, and stands off the skin
+        self.assertGreater(hair(*SLEEVES)["armpits"], coverage.IN_HAIR)  # a sleeve that fits the arm lies on it
+        self.assertEqual(hair(TANK_TOP), {"pubis": 1.0, "armpits": 0.0})
+        band = coverage.measure(body, [dressed(HIP_BAND)])
+        self.assertLess(band.covered["groin"], 0.1)  # it leaves the groin to see, and lies in the hair beside it
+        self.assertGreater(band.hair["pubis"], coverage.IN_HAIR)
+        self.assertLess(coverage.IN_HAIR, coverage.BARE_BELOW)
+        # A body without arms has no such skin: no hair to show there.
+        self.assertEqual(list(self.body.hair), ["pubis"])
+        self.assertEqual(coverage.measure(self.body, [outfit()]).hair, {"pubis": 0.0, "armpits": 1.0})
+
     def test_parts_for_a_slot_that_is_taken(self):
         mesh = nif.Nif(kilt(52))
         self.assertEqual([len(s.triangles) > 0 for s in mesh.shapes({})], [True, True, True])
@@ -538,8 +653,13 @@ class PreviewTests(unittest.TestCase):
         picture = preview.make(self.body, [outfit(CHEST, FRONT)], False)
         self.assertEqual(picture.look.measured, coverage.measure(self.body, [outfit(CHEST, FRONT)]))
         shares = {name: covered.mean() for name, (_, _, covered) in picture.dots.items()}
-        for name, share in picture.look.measured.covered.items():
-            self.assertAlmostEqual(shares[name], share, delta=0.2, msg=name)
+        self.assertEqual(set(shares), set(coverage.REGIONS) - coverage.OPTIONAL)  # the figure has no arms
+        for name, share in shares.items():
+            self.assertAlmostEqual(share, picture.look.measured.covered[name], delta=0.2, msg=name)
+        body = coverage.Body(make_nif([ARMED]))
+        for parts, covered in (((TANK_TOP,), False), ((EVERYTHING, *SLEEVES), True)):
+            dots = preview.make(body, [dressed(*parts)], False).dots["armpits"]
+            self.assertEqual((len(dots[0]), set(dots[2])), (coverage.POINTS, {covered}))
 
     def test_front_and_back(self):
         picture = preview.make(self.body, [outfit(CHEST, FRONT)], False)
@@ -683,6 +803,45 @@ class RuleTests(unittest.TestCase):
                     self.assertTrue({"AND_ArmorTop", "AND_ArmorTop_NoCover", "AND_Bra", "AND_Bra_NoCover"} & set(found), shares)
                     self.assertTrue(bottoms & set(found), shares)
 
+    def test_hair(self):
+        """SPH: each keyword by itself, for a body outfit by what shows, for a piece by its slot and its cloth."""
+        def hair(slots=(armor.BODY_SLOT,), whole="", tags=(), lies=(), **covered):
+            shares = dict.fromkeys(coverage.REGIONS, 1.0) | covered
+            item = armor.Outfit(plugins.Armor((0x800, "a.esp"), "A.esp", "A.esp", slots=frozenset(slots)), "", [], whole=whole,
+                                measured=coverage.Measured(shares, shares, True, dict(lies)), tags=dict.fromkeys(tags, "x"))
+            return [name.removeprefix("SPH_Revealing_") for name in armor.sph_keywords(item)], item
+        self.assertEqual((hair()[0], hair(chest=0, butt=0, belly=0, thighs=0)[0]), ([], []))
+        self.assertEqual((hair(groin=0)[0], hair(armpits=0)[0], hair(groin=0, armpits=0.4)[0]), (["Pubis"], ["Armpits"], ["Pubis", "Armpits"]))
+        # Under a skirt with nothing worn there; not where male genitals would stick out, as hair lies under that cloth.
+        self.assertEqual([hair(whole=state)[0] for state in ("skirt", "tight", "lined", "covered")], [["Pubis"], [], [], []])
+        # It has no word for an item that covers, so a keyword says nothing about the other place.
+        told = hair(groin=0, armpits=0, tags=["SPH_Revealing_Pubis"])
+        self.assertEqual((told[0], told[1].tagged(armor.SPH)), (["Armpits"], False))
+        told = hair(groin=0, armpits=0, tags=["SPH_Revealing_Pubis", "sph_revealing_armpits"])
+        self.assertEqual((told[0], told[1].tagged(armor.SPH)), ([], True))
+        self.assertEqual(hair(groin=0, armpits=0, tags=["SOS_Revealing"])[0], ["Pubis", "Armpits"])
+        # A separate piece: only in the slots SPH looks at for that place.
+        bare = dict.fromkeys(coverage.REGIONS, 0.0)
+        self.assertEqual([hair((slot,), **bare)[0] for slot in (49, 52, 56, 61)], [["Pubis"]] * 4)
+        self.assertEqual((hair((59,), **bare)[0], hair((49, 59), **bare)[0]), (["Armpits"], ["Pubis", "Armpits"]))
+        self.assertEqual([hair((slot,), **bare)[0] for slot in (31, 37, 45, 48, 55, 60)], [[]] * 6)
+        self.assertEqual((hair((52,), **bare | {"groin": 1.0})[0], hair((59,), **bare | {"armpits": 0.6})[0]), ([], []))
+        self.assertEqual(hair((49, 59), **bare | {"groin": 1.0})[0], ["Armpits"])
+        self.assertEqual(armor.shows(hair(armpits=0)[1]), "covers chest, groin and butt, not armpits")
+        self.assertEqual(armor.shows(hair(whole="skirt")[1]), "covers chest, groin and butt; open from below on women")
+        self.assertEqual(armor.groin_words(hair(whole="skirt")[1]), "On a woman the groin is covered, but open from below.")
+        # Never where cloth lies in the hair, on a quarter of that skin or more: each place by itself.
+        both = {"groin": 0, "armpits": 0}
+        self.assertEqual([hair(lies={"pubis": share}, **both)[0] for share in (0.24, 0.25)], [["Pubis", "Armpits"], ["Armpits"]])
+        self.assertEqual((hair(lies={"armpits": 0.3}, **both)[0], hair(lies={"pubis": 1.0, "armpits": 1.0}, **both)[0]), (["Pubis"], []))
+        self.assertEqual((hair(whole="skirt", lies={"pubis": 0.5})[0], hair((49, 59), lies={"pubis": 0.5}, **bare)[0]), ([], ["Armpits"]))
+        self.assertEqual([armor.hair_words(hair(lies=lies, **both)[1]) for lies in ({}, {"pubis": 0.5}, {"pubis": 0.5, "armpits": 0.5})],
+                         ["", "Cloth lies where pubic hair grows.", "Cloth lies where pubic hair grows. Cloth lies where armpit hair grows."])
+        # Not said of an item that covers the place anyway, of one in another slot, or of one somebody tagged.
+        self.assertEqual([armor.hair_words(item) for _, item in (
+            hair(lies={"pubis": 1.0, "armpits": 1.0}), hair((45,), lies={"pubis": 1.0}, **bare),
+            hair(lies={"pubis": 1.0}, tags=["SPH_Revealing_Pubis"], **both))], ["", "", ""])
+
     def test_separate_pieces_only_say_what_they_cover(self):
         bare = dict.fromkeys(coverage.REGIONS, 0.0)
         self.assertEqual(self.keywords(True, **bare | {"chest": 1.0}), (["AND_Bra"], []))
@@ -753,9 +912,10 @@ class WordsTests(unittest.TestCase):
 
     def test_every_groin_state_has_its_words(self):
         for state, words in armor.GROIN.items():
-            self.assertEqual(armor.groin_words(SimpleNamespace(women="", men=state)), f"On a man the groin is {words}.")
+            self.assertEqual(armor.groin_words(SimpleNamespace(women="", whole="", men=state)), f"On a man the groin is {words}.")
         i18n._catalog.update({"covered, also under the skirt": "LINED", "man": "MAN"})
-        self.assertEqual(armor.groin_words(SimpleNamespace(women="", men="lined"), i18n._fmt), "On a MAN the groin is LINED.")
+        self.assertEqual(armor.groin_words(SimpleNamespace(women="", whole="", men="lined"), i18n._fmt),
+                         "On a MAN the groin is LINED.")
         self.assertEqual(armor._and(["chest", "belly", "groin"]), "chest, belly and groin")
         i18n._catalog.update({"belly": "BELLY", " and ": " + "})
         self.assertEqual(armor._and(["chest", "belly", "groin"], i18n._fmt), "chest, BELLY + groin")
@@ -926,8 +1086,8 @@ class ArmorRunTests(LoadOrderTests):
         (data / "Outfits.esp").write_bytes(make_plugin(["Skyrim.esm"], [arma(0x01000801, r"x\y.nif"),
                                                                         armo(0x01000800, "Dress", 0x01000801)]))
         outcome = armor.execute(armor.Options([data], Path(self.tmp.name, "never")))
-        self.assertIn("Clothing and Armor Exposure and Outfit Recognition Framework is in the load order: there are no",
-                      " ".join(outcome.problems))
+        self.assertIn("Skyrim Pubic Hair, Clothing and Armor Exposure and Outfit Recognition Framework is in the load order: "
+                      "there are no", " ".join(outcome.problems))
         self.assertIsNone(outcome.out)
 
     def test_command_line(self):
@@ -1428,6 +1588,139 @@ class FullOrderTests(LoadOrderTests):
         self.assertEqual(failed, [])
         self.assertEqual(saved[-1]["armor_keywords_off"], sorted(name for name, _ in armor.MEASURED[armor.TNG]))
         self.assertEqual(saved[-1]["armor_by_hand"], {"0x90e~wardrobe.esp": {"Elegant": True}, key: {"Elegant": True}})
+
+
+class HairOrderTests(LoadOrderTests):
+    """Skyrim Pubic Hair: its two keywords, on outfits and on separate pieces, beside Outfit Recognition Framework."""
+    PLUGINS = f"*{SPH_ESP}\n*{ORF_ESP}\n*Copies.esp\n*Closet.esp\n"
+    MAKE = staticmethod(make_hair_order)
+    BOTH = ["SPH_Revealing_Pubis", "SPH_Revealing_Armpits"]
+
+    def test_what_gets_which_keywords(self):
+        self.assertEqual(self.decided(), {
+            "Tank Top": ["SPH_Revealing_Armpits"],
+            "Gown": self.BOTH,                                           # nothing under it, and it stands off the arms
+            "Nude Suit": [*self.BOTH, "ORF_Revealing", "ORF_NearlyNaked"],
+            "Bikini": ["SPH_Revealing_Armpits", "ORF_Revealing"],
+            "Half Told Suit": ["SPH_Revealing_Armpits", "ORF_NearlyNaked"],  # has the other one, which ORF took for revealing
+            "Named Top": ["SPH_Revealing_Armpits"],
+            "Garter Belt": ["SPH_Revealing_Pubis"], "Bra": ["SPH_Revealing_Pubis"],  # in slots where hair would go
+            "Bracelet": ["SPH_Revealing_Armpits"], "Chains": self.BOTH,
+            "Belted Suit": ["SPH_Revealing_Armpits", "ORF_Revealing", "ORF_NearlyNaked"],  # the band lies in the pubic hair
+        })  # not the robe and the kilt with sleeves, the panties, the arm bands, and the top somebody tagged
+        outfit = {o.name: o for o in self.found.all()}
+        self.assertEqual((outfit["Kilt"].whole, outfit["Gown"].whole), ("covered", "skirt"))  # briefs for slot 52: she wears them
+        # Nor what is cut close under the arm, or a chain across the pubis: bare to the eye, with cloth in the hair.
+        self.assertEqual((outfit["Vest"].open("armpits"), outfit["Vest"].in_hair("armpits")), (True, True))
+        self.assertEqual([armor.hair_words(outfit[name]) for name in ("Vest", "Hip Chain", "Belted Suit", "Gown", "Robe")],
+                         ["Cloth lies where armpit hair grows.", "Cloth lies where pubic hair grows.",
+                          "Cloth lies where pubic hair grows.", "", ""])
+        self.assertEqual(outfit["Vest"].whole, "")  # nothing to gain from looking under it
+        self.assertEqual(armor.shows(outfit["Gown"]), "covers chest, groin and butt, not armpits; open from below on women")
+        self.assertFalse(outfit["Scarf"].measured)  # no slot of SPH's: nothing to measure it for
+        self.assertEqual(self.found.offered(armor.SPH), ["SPH_Revealing_Armpits", "SPH_Revealing_Pubis"])
+        summary = armor.execute(self.options(dry_run=True), self.found).summary
+        self.assertIn(f"  {armor.SPH}: 0 outfits tagged already and left as they are.", summary)
+
+    def test_turned_off_and_picked_by_hand(self):
+        from slsbpatcher import cli
+        both = cli._withheld("sph")
+        self.assertEqual((both, cli._withheld("SPH_Revealing_Armpits")), (self.BOTH, ["SPH_Revealing_Armpits"]))
+        got = self.decided(withheld=both)
+        self.assertEqual(set(got), {"Nude Suit", "Bikini", "Half Told Suit", "Belted Suit"})
+        self.assertFalse(any(armor._family(name) == armor.SPH for names in got.values() for name in names))
+        self.assertEqual(self.decided(withheld=["SPH_Revealing_Pubis"])["Gown"], ["SPH_Revealing_Armpits"])
+        got = self.decided(by_hand={"0x900~closet.esp": {"SPH_Revealing_Pubis": True}, "0x901~closet.esp": {"SPH_Revealing_Armpits": False}})
+        self.assertEqual((got["Robe"], "Tank Top" in got), (["SPH_Revealing_Pubis"], False))
+        asked = armor.execute(self.options(dry_run=True, by_hand={"0x908~closet.esp": {"SPH_Revealing_Armpits": True}}), self.found)
+        self.assertNotIn("Teen Tank Top", [d.outfit.name for d in asked.decisions])  # never, whoever asks
+        self.assertIn("never tagged", " ".join(asked.problems))
+
+    def test_what_only_lets_hair_show_is_not_revealing_to_orf(self):
+        outcome = armor.execute(self.options("hair"), self.found)
+        written = (outcome.out / self.found.kid_path).read_text(encoding="utf-8").splitlines()
+        [line] = [line for line in written if line.startswith(f"Keyword = {armor.HAIR_ONLY}|Armor|")]
+        self.assertEqual({d.outfit.name for d in outcome.decisions if armor.only_hair(d)},
+                         {"Tank Top", "Gown", "Garter Belt", "Bra", "Bracelet", "Chains"})  # the named top is revealing to ORF already
+        self.assertEqual(len(line.split("|")[2].split(",")), 6)
+        self.assertIn(f"ExclusiveGroup = {armor.HAIR_ONLY}|{armor.HAIR_ONLY},ORF_Revealing", written)
+        self.assertNotIn("revealing", armor.HAIR_ONLY.lower())  # ORF would take the keyword itself for one
+        self.assertNotIn(armor.OPEN_BELOW, "\n".join(written))
+        # SPH goes by the name, so any record of it would do: the file names the one of its own mod.
+        self.assertIn(f"Keyword = 0x800~{SPH_ESP}|Armor|", "\n".join(written))
+        self.assertIn("Keyword = SPH_Revealing_Armpits|Armor|", "\n".join(written))
+        # Somebody who calls the top revealing is right, and without ORF's keyword there is nothing to keep away.
+        options = self.options(dry_run=True, by_hand={"0x901~closet.esp": {"ORF_Revealing": True}})
+        self.assertNotIn("Tank Top", [d.outfit.name for d in armor.execute(options, self.found).decisions if armor.only_hair(d)])
+
+    def test_both_guards_share_one_group(self):
+        gown, top = (next(o for o in self.found.outfits if o.name == name) for name in ("Gown", "Tank Top"))
+        skirt = armor.Outfit(gown.armor, "", [], measured=gown.measured, women="skirt", men="skirt")
+        decisions = [armor.Decision(skirt, ["TNG_Revealing", *self.BOTH]), armor.Decision(top, ["SPH_Revealing_Armpits"])]
+        self.assertEqual([(armor.only_from_below(d), armor.only_hair(d)) for d in decisions], [(True, False), (False, True)])
+        written = armor.kid_file(decisions, self.found).splitlines()
+        self.assertIn(f"Keyword = {armor.OPEN_BELOW}|Armor|0x902~Closet.esp", written)
+        self.assertIn(f"Keyword = {armor.HAIR_ONLY}|Armor|0x901~Closet.esp", written)
+        self.assertEqual(written[-1], f"ExclusiveGroup = {armor.OPEN_BELOW}|{armor.OPEN_BELOW},{armor.HAIR_ONLY},ORF_Revealing")
+        # Every plugin has a line of its own, however many items a load order holds.
+        other = armor.Outfit(plugins.Armor((0x800, "other.esp"), "Other.esp", "Other.esp", slots=top.armor.slots), "", [],
+                             measured=top.measured)
+        written = armor.kid_file([*decisions, armor.Decision(other, ["SPH_Revealing_Armpits"])], self.found).splitlines()
+        self.assertEqual([line for line in written if line.startswith(f"Keyword = {armor.HAIR_ONLY}|")],
+                         [f"Keyword = {armor.HAIR_ONLY}|Armor|0x901~Closet.esp", f"Keyword = {armor.HAIR_ONLY}|Armor|0x800~Other.esp"])
+        self.assertEqual(sum(line.startswith("ExclusiveGroup") for line in written), 1)
+
+    def test_why_an_item_gets_nothing(self):
+        try:
+            from slsbpatcher import armorgui
+        except ImportError as error:  # no tkinter
+            self.skipTest(f"no window here: {error}")
+        page = SimpleNamespace(scanned=self.found)
+        outfit = {o.name: o for o in self.found.all()}
+        self.assertEqual(armorgui.ArmorPage.why_not(page, outfit["Robe"]), "nothing, a covering outfit needs none")
+        self.assertEqual(armorgui.ArmorPage.why_not(page, outfit["Tank Top"]), "nothing, turned off in the options")
+        self.assertEqual(armorgui.ArmorPage.why_not(page, outfit["Told Tank Top"]),
+                         "nothing, a covering outfit needs none; has ORF_Revealing, SPH_Revealing_Armpits")
+
+    def test_the_preview_says_where_cloth_lies_in_the_hair(self):
+        try:
+            import tkinter
+            root = tkinter.Tk()
+        except Exception as error:  # no tkinter, or no display
+            self.skipTest(f"no window here: {error}")
+        from slsbpatcher import gui
+        root.withdraw()
+        failed = []
+        with mock.patch.object(gui, "_load_settings", dict), mock.patch.object(gui, "_save_settings", lambda _settings: None):
+            app = gui.App(root, [self.data])
+            root.report_callback_exception = lambda *a: failed.append(a)
+            page = app.armor
+            try:
+                app.pages.select(1)
+                end = time.time() + 30
+                while time.time() < end and not (page.outcome and not app.busy and not app.pending):
+                    root.update()
+                    time.sleep(0.01)
+                self.assertTrue(page.outcome, app.status_var.get())
+                key = {o.name: o.key for o in page.scanned.all()}
+                said = {}
+                for name in ("Vest", "Belted Suit", "Gown"):
+                    page.preview.key = key[name]
+                    page.preview._load()
+                    said[name] = page.preview.detail.cget("text").splitlines()[1:]
+                    self.assertIn("armpits", page.preview.shares)  # the tenth column
+            finally:
+                app._close()
+        self.assertEqual(failed, [])
+        self.assertEqual(said["Vest"], ["nothing, a covering outfit needs none", "Cloth lies where armpit hair grows."])
+        self.assertEqual(said["Belted Suit"], ["all bare: SPH_Revealing_Armpits, ORF_Revealing, ORF_NearlyNaked",
+                                               "Cloth lies where pubic hair grows."])
+        self.assertEqual(said["Gown"][1:], ["On a woman the groin is covered, but open from below."])
+
+    def test_measurements_are_kept(self):
+        with mock.patch.object(coverage, "look", side_effect=AssertionError("measured again")):
+            again = armor.scan([self.data])
+        self.assertEqual([(o.name, o.measured, o.whole) for o in again.all()], [(o.name, o.measured, o.whole) for o in self.found.all()])
 
 
 if __name__ == "__main__":

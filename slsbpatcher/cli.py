@@ -15,7 +15,7 @@ _fmt = i18n._fmt
 
 def _withheld(text: str) -> list[str]:
     """One keyword, or all of a mod."""
-    families = dict(zip(("and", "sla", "tng", "sos", "caekd", "orf"), armor.FAMILIES))
+    families = dict(zip(("and", "sla", "tng", "sos", "sph", "caekd", "orf"), armor.FAMILIES))
     names = [name for family, keywords in armor.MEASURED.items() for name, _ in keywords
              if text.lower() == name.lower() or families.get(text.lower()) == family]
     if not names:
@@ -45,9 +45,9 @@ def _parse_args(argv):
         prog="slsbpatcher",
         description=_("Patch existing SexLab P+ scene registries with SLATE action logs, and convert SLAL packs "
                       "that have no SLSB conversion yet; or, with --armor, give outfits that show skin the keywords "
-                      "that Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Clothing "
-                      "and Armor Exposure (CAEKD) and Outfit Recognition Framework go by. Without arguments it opens "
-                      "its window."))
+                      "that Advanced Nudity Detection, SexLab Aroused, The New Gentleman, Schlongs of Skyrim, Skyrim "
+                      "Pubic Hair, Clothing and Armor Exposure (CAEKD) and Outfit Recognition Framework go by. Without "
+                      "arguments it opens its window."))
     parser.add_argument("inputs", nargs="*", type=Path, metavar="INPUT",
                         help=_("an MO2 profile or instance folder, a Data folder, or a folder of extracted packs. "
                                "Several are layered, the last one winning. Installed as a mod in MO2, the default "
@@ -66,7 +66,7 @@ def _parse_args(argv):
                        help=_("write armor keywords instead: measure how much skin each female outfit covers and give the "
                               "ones that show skin the keywords they miss, in one KID file"))
     group.add_argument("--without", type=_withheld, action="append", default=[], metavar="KEYWORD",
-                       help=_fmt("do not give out this keyword, or any of AND, SLA, TNG, SOS, CAEKD or ORF; repeatable. "
+                       help=_fmt("do not give out this keyword, or any of AND, SLA, TNG, SOS, SPH, CAEKD or ORF; repeatable. "
                                  "Without this option all are given out: %(names)s",
                                  names=", ".join(name for names in armor.MEASURED.values() for name, _ in names)))
     group.add_argument("--give", type=_by_hand, action="append", default=[], metavar="ID=KEYWORD",
